@@ -88,8 +88,3 @@ data:
 Run `python -m pip install -r tests/requirements.txt` and
 `python -m unittest discover -s tests -v`. Tests use real service records
 and mock the network. A live Home Assistant installation test is still needed.
-
-Dependabot checks test dependencies and GitHub Actions weekly. Only signed
-Dependabot updates that increase the Zeroconf test pin within the same major
-version are eligible for automatic squash merge after PR checks pass.
-Workflow changes and major upgrades require manual review.

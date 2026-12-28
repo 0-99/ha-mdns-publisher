@@ -1,3 +1,7 @@
+# Only signed Dependabot updates to the Zeroconf test pin qualify for
+# automatic squash merge after PR checks pass. Major upgrades and changes
+# to GitHub Actions require manual review.
+#
 # Only the default branch supplies code to this workflow. Neither job runs
 # code from the PR or downloads artifacts from the untrusted test runner.
 # Keep the eligibility checks read-only and grant write access only to the
