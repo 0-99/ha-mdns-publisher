@@ -1,5 +1,5 @@
 {
-  "domain": "mdns_publisher",
+  "domain": "mdns_publisher_0_99",
   "name": "mDNS Publisher",
   "codeowners": ["@0-99"],
   "config_flow": true,
@@ -8,5 +8,5 @@
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/0-99/ha-mdns-publisher/issues",
-  "version": "0.1.0"
+  "version": "0.0.0"
 }

@@ -9,7 +9,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from .publisher import Publisher
 
-DOMAIN = "mdns_publisher"
+DOMAIN = "mdns_publisher_0_99"
 # The ID is the stable key used by automations. Only the instance name
 # and service type form the public DNS-SD name.
 ID = {vol.Required("id"): vol.All(str, vol.Match(r"^[a-z0-9_-]{1,64}$"))}

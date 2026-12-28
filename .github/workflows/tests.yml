@@ -6,6 +6,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ["v*.*.*"]
 # The test job only needs read access to the repository.
 permissions:
   contents: read
@@ -44,3 +45,40 @@ jobs:
         env:
           TEST_RESULT: ${{ needs.test.result }}
         run: test "$TEST_RESULT" = success
+
+  # Keep the delay outside the write-enabled job. New main pushes supersede
+  # waiting builds. Stable tags bypass this delay entirely.
+  wait_for_edge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 12
+    concurrency:
+      group: edge-delay
+      cancel-in-progress: true
+    steps:
+      - run: sleep 600
+
+  publish:
+    needs: [test, wait_for_edge]
+    # The delay is skipped on tags. Failed tests must block both channels.
+    if: >-
+      always() && !cancelled() && github.event_name == 'push' && needs.test.result == 'success' &&
+      (github.ref_type == 'tag' || needs.wait_for_edge.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Serialize release creation and retention without dropping queued tags.
+    concurrency:
+      group: publish-integration
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Package and publish the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py

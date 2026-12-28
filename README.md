@@ -11,14 +11,23 @@ already be listening on the advertised port.
 ## Install
 
 1. In HACS, add https://github.com/0-99/ha-mdns-publisher as a custom
-   repository of type Integration if your HACS installation has access.
-   For a private repository, you can instead copy the directory
-   `custom_components/mdns_publisher` into your HA configuration's
-   `custom_components` directory.
+   repository of type **Integration**. Download **mDNS Publisher** from HACS.
+   For manual installation, extract `integration.zip` from a
+   [release](https://github.com/0-99/ha-mdns-publisher/releases) into
+   `custom_components/mdns_publisher_0_99/` under your configuration directory.
 2. Restart Home Assistant. Under Settings → Devices & services, add
    **mDNS Publisher** once.
 3. Manage individual records in Developer tools → Actions. Use an admin
    account. The actions are also available to automations.
+
+## Updates
+
+HACS offers stable releases by default. See the
+[release notes](https://github.com/0-99/ha-mdns-publisher/releases) for changes.
+To test Edge builds, open the repository device under the HACS integration
+in Home Assistant, enable its disabled **Pre-release** switch entity and
+turn it on. To return to stable, turn it off and redownload a stable version
+or wait for the next stable update. Restart Home Assistant after installation.
 
 ## Example
 
@@ -27,7 +36,7 @@ then update the path of one dashboard without changing the other. Run each
 action separately in Developer tools → Actions.
 
 ```yaml
-action: mdns_publisher.publish
+action: mdns_publisher_0_99.publish
 data:
   id: weather
   name: Weather Dashboard
@@ -36,7 +45,7 @@ data:
   properties:
     path: "/weather"
 ---
-action: mdns_publisher.publish
+action: mdns_publisher_0_99.publish
 data:
   id: energy
   name: Energy Dashboard
@@ -45,7 +54,7 @@ data:
   properties:
     path: "/energy"
 ---
-action: mdns_publisher.update
+action: mdns_publisher_0_99.update
 data:
   id: weather
   properties:
@@ -59,11 +68,11 @@ Browsers can cache older values briefly.
 Withdraw the two records when you finish the example.
 
 ```yaml
-action: mdns_publisher.remove
+action: mdns_publisher_0_99.remove
 data:
   id: weather
 ---
-action: mdns_publisher.remove
+action: mdns_publisher_0_99.remove
 data:
   id: energy
 ```
