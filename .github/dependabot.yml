@@ -1,13 +1,7 @@
 version: 2
 updates:
-  # Only the test suite pins Python packages. Home Assistant manages runtime
-  # dependencies through its built-in Zeroconf integration.
-  - package-ecosystem: pip
-    directory: /tests
-    schedule:
-      interval: weekly
-
-  # Review workflow tooling separately, including changes to pinned SHAs.
+  # Tests follow Home Assistant manifests. Only GitHub Actions are pinned
+  # here, and workflow updates require manual review.
   - package-ecosystem: github-actions
     directory: /
     schedule:

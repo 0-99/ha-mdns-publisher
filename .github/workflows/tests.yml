@@ -12,7 +12,13 @@ permissions:
   contents: read
 jobs:
   test:
-    name: mDNS Publisher tests
+    name: mDNS Publisher tests (${{ matrix.channel }})
+    # Run every supported Zeroconf target even when another one fails.
+    # The required PR aggregate and both release paths depend on all three.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [minimum, stable, dev]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,7 +30,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install -r tests/requirements.txt
+      # Resolve the Python package from the corresponding upstream manifest.
+      - name: Install Zeroconf for Home Assistant ${{ matrix.channel }}
+        run: python .github/scripts/install_zeroconf.py ${{ matrix.channel }}
       # Unit tests import the publisher directly. Compile the rest of the
       # integration as well to catch syntax errors in the HA entry points.
       - run: python -m compileall -q custom_components .github/scripts

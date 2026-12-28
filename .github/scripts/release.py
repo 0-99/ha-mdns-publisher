@@ -8,7 +8,7 @@ import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
 STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
-EDGE = re.compile(STABLE.pattern + r"-dev\.([0-9]+)")
+EDGE = re.compile(STABLE.pattern + r"-edge\.([0-9]+)")
 MARKER = "<!-- hacs-edge-build -->"
 
 
@@ -46,7 +46,7 @@ def edge_tag(previous, number):
     # A development build of the next patch sorts above the current stable release and
     # below any subsequent stable release, including a minor or major bump.
     major, minor, patch = stable_key(previous or "v0.0.0")
-    return f"v{major}.{minor}.{patch + 1}-dev.{number}"
+    return f"v{major}.{minor}.{patch + 1}-edge.{number}"
 
 
 def obsolete(releases, keep):

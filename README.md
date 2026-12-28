@@ -94,6 +94,13 @@ data:
 
 ## Development
 
-Run `python -m pip install -r tests/requirements.txt` and
-`python -m unittest discover -s tests -v`. Tests use real service records
-and mock the network. A live Home Assistant installation test is still needed.
+In a Python 3.13 virtual environment, run
+`python .github/scripts/install_zeroconf.py stable` followed by
+`python -m unittest discover -s tests -v`. Use `minimum` for the Home Assistant
+version in `hacs.json` or `dev` for Home Assistant's development branch.
+Each target uses the Zeroconf version from the corresponding Home Assistant
+manifest. Tests build real service records and mock the network. They do
+not start Home Assistant.
+
+Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
+the workflow run. The release title and notes identify the source commit.
