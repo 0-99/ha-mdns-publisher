@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "mDNS Publisher",
+        "description": "Dienste über die Aktionen von mDNS Publisher im lokalen Netzwerk ankündigen. TXT-Daten sind im Netzwerk sichtbar."
+      }
+    },
+    "abort": {
+      "already_configured": "Bereits eingerichtet."
+    }
+  },
+  "services": {
+    "publish": {
+      "name": "Dienst veröffentlichen",
+      "description": "Kündigt einen Dienst im lokalen Netzwerk an.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        },
+        "name": {
+          "name": "Instanzname"
+        },
+        "type": {
+          "name": "Diensttyp"
+        },
+        "port": {
+          "name": "Port"
+        },
+        "properties": {
+          "name": "TXT-Eigenschaften"
+        }
+      }
+    },
+    "update": {
+      "name": "TXT-Eigenschaften aktualisieren",
+      "description": "Behält alle anderen TXT-Felder bei.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        },
+        "properties": {
+          "name": "TXT-Eigenschaften"
+        }
+      }
+    },
+    "remove": {
+      "name": "Dienst entfernen",
+      "description": "Beendet die Ankündigung und löscht den Eintrag.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,90 @@
+# mDNS Publisher for Home Assistant
+
+Make services running on your Home Assistant host discoverable on the local
+network. Publish multiple DNS-SD records, update their TXT properties from
+automations and withdraw them individually.
+
+The integration uses Home Assistant's shared Zeroconf instance. It advertises
+existing endpoints on the host's network addresses. The service itself must
+already be listening on the advertised port.
+
+## Install
+
+1. In HACS, add https://github.com/0-99/ha-mdns-publisher as a custom
+   repository of type Integration if your HACS installation has access.
+   For a private repository, you can instead copy the directory
+   `custom_components/mdns_publisher` into your HA configuration's
+   `custom_components` directory.
+2. Restart Home Assistant. Under Settings → Devices & services, add
+   **mDNS Publisher** once.
+3. Manage individual records in Developer tools → Actions. Use an admin
+   account. The actions are also available to automations.
+
+## Example
+
+Suppose two HTTP dashboards run on the Home Assistant host. Advertise both,
+then update the path of one dashboard without changing the other. Run each
+action separately in Developer tools → Actions.
+
+```yaml
+action: mdns_publisher.publish
+data:
+  id: weather
+  name: Weather Dashboard
+  type: _http._tcp.local.
+  port: 8081
+  properties:
+    path: "/weather"
+---
+action: mdns_publisher.publish
+data:
+  id: energy
+  name: Energy Dashboard
+  type: _http._tcp.local.
+  port: 8082
+  properties:
+    path: "/energy"
+---
+action: mdns_publisher.update
+data:
+  id: weather
+  properties:
+    path: "/forecast"
+```
+
+On another device on the same multicast network, run
+`avahi-browse -rt _http._tcp`. Check the advertised ports and paths.
+Browsers can cache older values briefly.
+
+Withdraw the two records when you finish the example.
+
+```yaml
+action: mdns_publisher.remove
+data:
+  id: weather
+---
+action: mdns_publisher.remove
+data:
+  id: energy
+```
+
+## Behavior
+
+- IDs use lowercase letters, digits, underscores and hyphens (1–64). Instance
+  names are single labels without dots, up to 63 UTF-8 bytes.
+- Types use `_service._tcp.local.` or `_service._udp.local.`. Ports range from
+  1 to 65535. Use string keys and values for TXT, including quoted numbers.
+- Update merges TXT keys. Remove and republish to change the name, port or
+  type, or to delete a TXT key. Publishing a duplicate ID fails.
+- Records persist in the integration config entry. Unloading withdraws the
+  advertisements. Re-enabling restores them. If a name conflicts on startup,
+  check the logs, fix the conflict and retry with update or reload.
+- Removing the integration deletes the stored records. TXT data is visible to
+  the LAN. Never put credentials or sensitive information into records.
+- There is no separate daemon, polling loop or need for a Home Assistant token.
+
+## Development
+
+Run `python -m pip install -r tests/requirements.txt` and
+`python -m unittest discover -s tests -v`. Tests use real service records
+and mock the network. A live Home Assistant installation test is still needed.

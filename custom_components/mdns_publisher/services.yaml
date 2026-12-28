@@ -1,0 +1,47 @@
+# These selectors configure the action editor. The Python schemas validate
+# calls from both the editor and automations. Labels live in translations/.
+publish:
+  fields:
+    # This local identifier is reused by update and remove.
+    id:
+      required: true
+      selector: &id001
+        text: {}
+    # The instance name is visible to clients browsing the LAN.
+    name:
+      required: true
+      selector:
+        text: {}
+    # Include the transport and local domain, for example _http._tcp.local.
+    type:
+      required: true
+      selector:
+        text: {}
+    port:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 65535
+          mode: box
+    # TXT keys and values are strings. Quote numbers and booleans in YAML.
+    properties:
+      required: false
+      selector: &id002
+        object: {}
+# Merge TXT fields by ID. Changing the port, name or type requires
+# removing and publishing the service again.
+update:
+  fields:
+    id:
+      required: true
+      selector: *id001
+    properties:
+      required: true
+      selector: *id002
+# Withdraw this advertisement and discard its saved definition.
+remove:
+  fields:
+    id:
+      required: true
+      selector: *id001
