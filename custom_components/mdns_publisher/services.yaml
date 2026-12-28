@@ -1,0 +1,38 @@
+publish:
+  fields:
+    id:
+      required: true
+      selector: &id001
+        text: {}
+    name:
+      required: true
+      selector:
+        text: {}
+    type:
+      required: true
+      selector:
+        text: {}
+    port:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 65535
+          mode: box
+    properties:
+      required: false
+      selector: &id002
+        object: {}
+update:
+  fields:
+    id:
+      required: true
+      selector: *id001
+    properties:
+      required: true
+      selector: *id002
+remove:
+  fields:
+    id:
+      required: true
+      selector: *id001

@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "mDNS Publisher",
+        "description": "Use mDNS Publisher actions to advertise local services. TXT data is visible on the network."
+      }
+    },
+    "abort": {
+      "already_configured": "Already configured."
+    }
+  },
+  "services": {
+    "publish": {
+      "name": "Publish service",
+      "description": "Announce a service on the local network.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        },
+        "name": {
+          "name": "Instance name"
+        },
+        "type": {
+          "name": "Service type"
+        },
+        "port": {
+          "name": "Port"
+        },
+        "properties": {
+          "name": "TXT properties"
+        }
+      }
+    },
+    "update": {
+      "name": "Update TXT properties",
+      "description": "Keep all other TXT fields.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        },
+        "properties": {
+          "name": "TXT properties"
+        }
+      }
+    },
+    "remove": {
+      "name": "Remove service",
+      "description": "Withdraw the service and delete its record.",
+      "fields": {
+        "id": {
+          "name": "ID"
+        }
+      }
+    }
+  }
+}
