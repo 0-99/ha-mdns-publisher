@@ -1,10 +1,12 @@
 # mDNS Publisher for Home Assistant
 
-Advertise multiple DNS-SD services on the local network using Home Assistant's
-shared Zeroconf instance. Each record points to Home Assistant's announced
-addresses. This integration does not open a port, provide the advertised
-service, or implement Google Cast. A DNS-SD record alone does not guarantee
-Android media controls.
+Make services running on your Home Assistant host discoverable on the local
+network. Publish multiple DNS-SD records, update their TXT properties from
+automations and withdraw them individually.
+
+The integration uses Home Assistant's shared Zeroconf instance. It advertises
+existing endpoints on the host's network addresses. The service itself must
+already be listening on the advertised port.
 
 ## Install
 
@@ -20,48 +22,51 @@ Android media controls.
 
 ## Example
 
-Run each YAML document separately. Use distinct IDs and instance names for
-additional rooms. These sample services only test discovery.
+Suppose two HTTP dashboards run on the Home Assistant host. Advertise both,
+then update the path of one dashboard without changing the other. Run each
+action separately in Developer tools → Actions.
 
 ```yaml
 action: mdns_publisher.publish
 data:
-  id: bedroom
-  name: Bedroom Demo
-  type: _demo._tcp.local.
-  port: 18009
+  id: weather
+  name: Weather Dashboard
+  type: _http._tcp.local.
+  port: 8081
   properties:
-    state: "0"
-    app: ""
+    path: "/weather"
 ---
 action: mdns_publisher.publish
 data:
-  id: office
-  name: Office Demo
-  type: _demo._tcp.local.
-  port: 18010
+  id: energy
+  name: Energy Dashboard
+  type: _http._tcp.local.
+  port: 8082
   properties:
-    state: "0"
+    path: "/energy"
 ---
 action: mdns_publisher.update
 data:
-  id: bedroom
+  id: weather
   properties:
-    state: "1"
-    app: Netflix
----
-action: mdns_publisher.remove
-data:
-  id: bedroom
----
-action: mdns_publisher.remove
-data:
-  id: office
+    path: "/forecast"
 ```
 
-Check discovery from another device on the same multicast network, for example
-with `avahi-browse -rt _demo._tcp`. After the update, only Bedroom Demo should
-change. An mDNS browser may cache records temporarily.
+On another device on the same multicast network, run
+`avahi-browse -rt _http._tcp`. Check the advertised ports and paths.
+Browsers can cache older values briefly.
+
+Withdraw the two records when you finish the example.
+
+```yaml
+action: mdns_publisher.remove
+data:
+  id: weather
+---
+action: mdns_publisher.remove
+data:
+  id: energy
+```
 
 ## Behavior
 
