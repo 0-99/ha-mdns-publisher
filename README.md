@@ -14,7 +14,7 @@ already be listening on the advertised port.
    repository of type **Integration**. Download **mDNS Publisher** from HACS.
    For manual installation, extract `integration.zip` from a
    [release](https://github.com/0-99/ha-mdns-publisher/releases) into
-   `custom_components/mdns_publisher_0_99/` under your configuration directory.
+   `custom_components/mdns_publisher/` under your configuration directory.
 2. Restart Home Assistant. Under Settings → Devices & services, add
    **mDNS Publisher** once.
 3. Manage individual records in Developer tools → Actions. Use an admin
@@ -36,7 +36,7 @@ then update the path of one dashboard without changing the other. Run each
 action separately in Developer tools → Actions.
 
 ```yaml
-action: mdns_publisher_0_99.publish
+action: mdns_publisher.publish
 data:
   id: weather
   name: Weather Dashboard
@@ -45,7 +45,7 @@ data:
   properties:
     path: "/weather"
 ---
-action: mdns_publisher_0_99.publish
+action: mdns_publisher.publish
 data:
   id: energy
   name: Energy Dashboard
@@ -54,7 +54,7 @@ data:
   properties:
     path: "/energy"
 ---
-action: mdns_publisher_0_99.update
+action: mdns_publisher.update
 data:
   id: weather
   properties:
@@ -68,11 +68,11 @@ Browsers can cache older values briefly.
 Withdraw the two records when you finish the example.
 
 ```yaml
-action: mdns_publisher_0_99.remove
+action: mdns_publisher.remove
 data:
   id: weather
 ---
-action: mdns_publisher_0_99.remove
+action: mdns_publisher.remove
 data:
   id: energy
 ```

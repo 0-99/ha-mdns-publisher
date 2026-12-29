@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 # Import the publisher in isolation. Importing the integration package
 # would also import Home Assistant modules that these unit tests do not need.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/mdns_publisher_0_99"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/mdns_publisher"))
 from publisher import Publisher
 
 

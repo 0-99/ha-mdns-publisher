@@ -26,7 +26,7 @@ class ReleaseTests(unittest.TestCase):
         with TemporaryDirectory() as work, chdir(work):
             shutil.copytree(ROOT / "custom_components", "custom_components")
             shutil.copy(ROOT / "hacs.json", "hacs.json")
-            source = Path("custom_components/mdns_publisher_0_99/manifest.json")
+            source = Path("custom_components/mdns_publisher/manifest.json")
             original = source.read_bytes()
             self.assertEqual(json.loads(original)["version"], "0.0.0")
             self.assertEqual(release.package("1.2.4-edge.42"), "integration.zip")

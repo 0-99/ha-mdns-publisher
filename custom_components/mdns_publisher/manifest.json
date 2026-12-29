@@ -1,5 +1,5 @@
 {
-  "domain": "mdns_publisher_0_99",
+  "domain": "mdns_publisher",
   "name": "mDNS Publisher",
   "codeowners": ["@0-99"],
   "config_flow": true,
