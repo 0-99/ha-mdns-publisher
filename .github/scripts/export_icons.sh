@@ -7,12 +7,12 @@ brand=custom_components/mdns_publisher/brand
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/dark.svg" "$tmp/icon.png"; rmdir "$tmp"' EXIT
 mkdir -p "$brand"
+# The SVG defaults to light mode. Reveal the wider stroke behind the
+# silhouette for dark surfaces, keeping all other colors unchanged.
+outline='id="dark-outline" display="none"'
+grep -q "$outline" "$source_svg"
+sed "s/$outline/id=\"dark-outline\"/" "$source_svg" > "$tmp/dark.svg"
 
-# Keep one editable drawing. Swap the outline and feather colors for dark
-# surfaces while preserving the original orange beak and broadcast waves.
-grep -q '#34373F' "$source_svg"
-grep -q '#F3EBE2' "$source_svg"
-sed 's/#34373F/#D4DEFF/g; s/#F3EBE2/#34373F/g' "$source_svg" > "$tmp/dark.svg"
 
 export_icon() {
     resvg -w "$2" "$1" "$tmp/icon.png"
