@@ -6,12 +6,19 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ["v*.*.*"]
 # The test job only needs read access to the repository.
 permissions:
   contents: read
 jobs:
   test:
-    name: mDNS Publisher tests
+    name: mDNS Publisher tests (${{ matrix.channel }})
+    # Run every supported Zeroconf target even when another one fails.
+    # The required PR aggregate and both release paths depend on all three.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [minimum, stable, dev]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,7 +30,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install -r tests/requirements.txt
+      # Resolve the Python package from the corresponding upstream manifest.
+      - name: Install Zeroconf for Home Assistant ${{ matrix.channel }}
+        run: python .github/scripts/install_zeroconf.py ${{ matrix.channel }}
       # Unit tests import the publisher directly. Compile the rest of the
       # integration as well to catch syntax errors in the HA entry points.
       - run: python -m compileall -q custom_components .github/scripts
@@ -44,3 +53,40 @@ jobs:
         env:
           TEST_RESULT: ${{ needs.test.result }}
         run: test "$TEST_RESULT" = success
+
+  # Keep the delay outside the write-enabled job. New main pushes supersede
+  # waiting builds. Stable tags bypass this delay entirely.
+  wait_for_edge:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 12
+    concurrency:
+      group: edge-delay
+      cancel-in-progress: true
+    steps:
+      - run: sleep 600
+
+  publish:
+    needs: [test, wait_for_edge]
+    # The delay is skipped on tags. Failed tests must block both channels.
+    if: >-
+      always() && !cancelled() && github.event_name == 'push' && needs.test.result == 'success' &&
+      (github.ref_type == 'tag' || needs.wait_for_edge.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Serialize release creation and retention without dropping queued tags.
+    concurrency:
+      group: publish-integration
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Package and publish the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py

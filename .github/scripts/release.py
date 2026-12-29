@@ -1,0 +1,110 @@
+"""Publish a HACS archive from a tested GitHub Actions checkout."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from zipfile import ZIP_DEFLATED, ZipFile
+
+STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+EDGE = re.compile(STABLE.pattern + r"-edge\.([0-9]+)")
+MARKER = "<!-- hacs-edge-build -->"
+
+
+def gh(*args):
+    """Use the runner's authenticated CLI and fail closed on API errors."""
+    return subprocess.check_output(["gh", *args], text=True).strip()
+
+
+def package(version):
+    """Write the version only into the archive, keeping the checkout clean."""
+    manifest_path, = Path("custom_components").glob("*/manifest.json")
+    root = manifest_path.parent
+    manifest = json.loads(manifest_path.read_text())
+    if manifest["domain"] != root.name:
+        raise ValueError("Integration directory must match its domain")
+    manifest["version"] = version
+    archive = json.loads(Path("hacs.json").read_text())["filename"]
+    # HACS extracts the asset into the integration directory itself.
+    with ZipFile(archive, "w", ZIP_DEFLATED) as output:
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            if path == manifest_path:
+                output.writestr(path.name, json.dumps(manifest, indent=2) + "\n")
+            else:
+                output.write(path, path.relative_to(root))
+    return archive
+
+
+def stable_key(tag):
+    return tuple(map(int, STABLE.fullmatch(tag).groups()))
+
+
+def edge_tag(previous, number):
+    # A development build of the next patch sorts above the current stable release and
+    # below any subsequent stable release, including a minor or major bump.
+    major, minor, patch = stable_key(previous or "v0.0.0")
+    return f"v{major}.{minor}.{patch + 1}-edge.{number}"
+
+
+def obsolete(releases, keep):
+    """Only prune marked, published prereleases with our exact tag format."""
+    builds = [
+        item["tag_name"] for item in releases
+        if item["prerelease"] and not item["draft"]
+        and EDGE.fullmatch(item["tag_name"])
+        and MARKER in (item["body"] or "")
+    ]
+    builds.sort(key=lambda tag: tuple(map(int, EDGE.fullmatch(tag).groups())), reverse=True)
+    return builds[keep:]
+
+
+def publish(ref, sha, number):
+    edge = ref == "refs/heads/main"
+    tag = ref.removeprefix("refs/tags/")
+    if not edge and (tag == ref or not STABLE.fullmatch(tag)):
+        raise ValueError("Expected main or a stable vMAJOR.MINOR.PATCH tag")
+
+    # Recheck after the delay and publication queue. Never publish a stale
+    # main build or a stable tag pointing outside the reviewed main history.
+    main = gh("api", "repos/{owner}/{repo}/commits/main", "--jq", ".sha")
+    if edge and main != sha:
+        print("A newer main revision has superseded this build.")
+        return
+    if not edge and main != sha:
+        status = gh("api", f"repos/{{owner}}/{{repo}}/compare/{sha}...{main}", "--jq", ".status")
+        if status != "ahead":
+            raise ValueError("Stable tag must point to a commit on main")
+
+    pages = json.loads(gh("api", "--paginate", "--slurp", "repos/{owner}/{repo}/releases?per_page=100"))
+    releases = [item for page in pages for item in page]
+    stable = [item["tag_name"] for item in releases if not item["draft"]
+              and not item["prerelease"] and STABLE.fullmatch(item["tag_name"])]
+    previous = max(stable, key=stable_key, default=None)
+    if edge:
+        # A stable release during the delay already covers this commit.
+        if previous and gh("api", f"repos/{{owner}}/{{repo}}/commits/{previous}", "--jq", ".sha") == sha:
+            return
+        tag = edge_tag(previous, number)
+        options = ["--prerelease", "--latest=false", "--target", sha,
+                   "--title", f"Edge {tag} ({sha[:7]})",
+                   "--notes", f"{MARKER}\nDevelopment build from {sha}."]
+    else:
+        if previous and stable_key(tag) <= stable_key(previous):
+            raise ValueError("Stable versions must increase")
+        options = ["--verify-tag", "--generate-notes"]
+        if previous:
+            options.extend(["--notes-start-tag", previous])
+
+    archive = package(tag[1:])
+    gh("release", "create", tag, archive, *options)
+    # The snapshot predates publication. Keep two earlier builds plus the
+    # newly published one. A failed upload must never trigger deletion.
+    for old in obsolete(releases, keep=2 if edge else 0):
+        gh("release", "delete", old, "--yes", "--cleanup-tag")
+
+
+if __name__ == "__main__":
+    publish(os.environ["GITHUB_REF"], os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]))

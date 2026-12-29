@@ -1,1 +1,6 @@
-{"name":"mDNS Publisher","homeassistant":"2026.1.0"}
+{
+  "name": "mDNS Publisher",
+  "homeassistant": "2026.1.0",
+  "zip_release": true,
+  "filename": "integration.zip"
+}
