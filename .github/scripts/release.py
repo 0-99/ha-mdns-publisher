@@ -1,4 +1,4 @@
-"""Publish a HACS archive from a tested GitHub Actions checkout."""
+"""Publish a Marketplace archive from a tested GitHub Actions checkout."""
 
 import json
 import os
@@ -61,22 +61,26 @@ def obsolete(releases, keep):
     return builds[keep:]
 
 
+def tag_commit(tag):
+    """Resolve the exact tag ref, including annotated tags, without branch fallback."""
+    obj = json.loads(gh("api", "repos/{owner}/{repo}/git/ref/tags/" + tag))["object"]
+    if obj["type"] == "tag":
+        obj = json.loads(gh("api", "repos/{owner}/{repo}/git/tags/" + obj["sha"]))["object"]
+    if obj["type"] != "commit":
+        raise ValueError("Expected a lightweight or annotated tag on a commit")
+    return obj["sha"]
+
+
 def publish(ref, sha, number):
     edge = ref == "refs/heads/main"
     tag = ref.removeprefix("refs/tags/")
     if not edge and (tag == ref or not STABLE.fullmatch(tag)):
         raise ValueError("Expected main or a stable vMAJOR.MINOR.PATCH tag")
 
-    # Recheck after the delay and publication queue. Never publish a stale
-    # main build or a stable tag pointing outside the reviewed main history.
-    main = gh("api", "repos/{owner}/{repo}/commits/main", "--jq", ".sha")
-    if edge and main != sha:
-        print("A newer main revision has superseded this build.")
-        return
-    if not edge and main != sha:
-        status = gh("api", f"repos/{{owner}}/{{repo}}/compare/{sha}...{main}", "--jq", ".status")
-        if status != "ahead":
-            raise ValueError("Stable tag must point to a commit on main")
+    # Reject historical main commits as well as unrelated branches. A tag
+    # can move while a run waits for tests or the publication queue.
+    if not edge and tag_commit(tag) != sha:
+        raise ValueError("Release tag no longer points to the tested revision")
 
     pages = json.loads(gh("api", "--paginate", "--slurp", "repos/{owner}/{repo}/releases?per_page=100"))
     releases = [item for page in pages for item in page]
@@ -85,7 +89,7 @@ def publish(ref, sha, number):
     previous = max(stable, key=stable_key, default=None)
     if edge:
         # A stable release during the delay already covers this commit.
-        if previous and gh("api", f"repos/{{owner}}/{{repo}}/commits/{previous}", "--jq", ".sha") == sha:
+        if previous and tag_commit(previous) == sha:
             return
         tag = edge_tag(previous, number)
         options = ["--prerelease", "--latest=false", "--target", sha,
@@ -99,6 +103,16 @@ def publish(ref, sha, number):
             options.extend(["--notes-start-tag", previous])
 
     archive = package(tag[1:])
+    # Resolve both refs again just before the write. A missing ref or API
+    # failure raises, so cleanup never runs after an incomplete publication.
+    if not edge and tag_commit(tag) != sha:
+        raise ValueError("Release tag moved while packaging")
+    main = gh("api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha")
+    if main != sha:
+        if edge:
+            print("A newer main revision has superseded this build.")
+            return
+        raise ValueError("Stable releases require the current tip of main")
     gh("release", "create", tag, archive, *options)
     # The snapshot predates publication. Keep two earlier builds plus the
     # newly published one. A failed upload must never trigger deletion.

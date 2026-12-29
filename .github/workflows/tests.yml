@@ -6,7 +6,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    tags: ["v*.*.*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 # The test job only needs read access to the repository.
 permissions:
   contents: read
@@ -38,27 +38,54 @@ jobs:
       - run: python -m compileall -q custom_components .github/scripts
       - run: python -m unittest discover -s tests -v
 
-  # The default branch ruleset requires the exact job name "PR checks".
-  # When adding jobs, include each dependency and verify its result below.
+  # These actions run in separate read-only jobs. Neither can modify the
+  # checkout, credentials or archive used by the publication job.
+  marketplace:
+    name: Marketplace validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        with:
+          category: integration
+          comment: "false"
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
+
+  # Keep the exact name required by the default branch ruleset. Apply the
+  # same gates to releases. A skipped or cancelled dependency must fail.
   pr_checks:
     name: PR checks
-    needs: test
-    # Run even when a dependency fails or is skipped. Only an explicit
-    # success should satisfy the required check.
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [test, marketplace, hassfest]
+    if: always()
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Require successful integration checks
+      - name: Require all checks to pass
         env:
           TEST_RESULT: ${{ needs.test.result }}
-        run: test "$TEST_RESULT" = success
+          MARKETPLACE_RESULT: ${{ needs.marketplace.result }}
+          HASSFEST_RESULT: ${{ needs.hassfest.result }}
+        run: |
+          test "$TEST_RESULT" = success
+          test "$MARKETPLACE_RESULT" = success
+          test "$HASSFEST_RESULT" = success
 
-  # Keep the delay outside the write-enabled job. New main pushes supersede
-  # waiting builds. Stable tags bypass this delay entirely.
+  # Only main pushes wait for more merges. Stable tags take the direct path.
   wait_for_edge:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: pr_checks
     runs-on: ubuntu-latest
     permissions: {}
     timeout-minutes: 12
@@ -68,25 +95,55 @@ jobs:
     steps:
       - run: sleep 600
 
-  publish:
-    needs: [test, wait_for_edge]
-    # The delay is skipped on tags. Failed tests must block both channels.
+  # Git tags do not belong to branches. Check the commit against the live
+  # main ref before granting a separate job permission to publish.
+  source:
+    needs: [pr_checks, wait_for_edge]
     if: >-
-      always() && !cancelled() && github.event_name == 'push' && needs.test.result == 'success' &&
-      (github.ref_type == 'tag' || needs.wait_for_edge.result == 'success')
+      always() && !cancelled() && github.event_name == 'push' &&
+      needs.pr_checks.result == 'success' && !github.event.deleted &&
+      ((github.ref == 'refs/heads/main' && needs.wait_for_edge.result == 'success') ||
+       (github.ref_type == 'tag' && github.event.created && !github.event.forced))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.guard.outputs.current }}
+    steps:
+      - id: guard
+        name: Require the tested commit to be the current main tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$GITHUB_SHA" == "$main" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::Release tags must point to the current main commit"
+            exit 1
+          else
+            echo "A newer main commit superseded this Edge build."
+          fi
+
+  publish:
+    needs: source
+    if: always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.current == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-    # Serialize release creation and retention without dropping queued tags.
     concurrency:
       group: publish-integration
       queue: max
     steps:
+      # Take the publisher from main and verify the actual checkout. Never
+      # execute a release script supplied only by the tag or a PR artifact.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: refs/heads/main
           persist-credentials: false
+      - name: Verify the checkout before exposing the release token
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Package and publish the tested revision
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release.py
+        run: python3 -I .github/scripts/release.py

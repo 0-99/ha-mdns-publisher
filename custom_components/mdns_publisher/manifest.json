@@ -1,8 +1,10 @@
 {
   "domain": "mdns_publisher",
   "name": "mDNS Publisher",
+  "categories": ["computers_network.routers_network"],
   "codeowners": ["@0-99"],
   "config_flow": true,
+  "connectivity": ["network"],
   "dependencies": ["network", "zeroconf"],
   "documentation": "https://github.com/0-99/ha-mdns-publisher",
   "integration_type": "service",
