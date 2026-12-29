@@ -85,9 +85,12 @@ data:
   1 to 65535. Use string keys and values for TXT, including quoted numbers.
 - Update merges TXT keys. Remove and republish to change the name, port or
   type, or to delete a TXT key. Publishing a duplicate ID fails.
-- Records persist in the integration config entry. Unloading withdraws the
-  advertisements. Re-enabling restores them. If a name conflicts on startup,
-  check the logs, fix the conflict and retry with update or reload.
+- Home Assistant saves each record in the integration's config entry.
+  Unloading the integration withdraws its advertisements. When you reload
+  or re-enable the integration or restart Home Assistant, mDNS Publisher
+  automatically advertises the saved services with their latest TXT values.
+- If a name conflicts on startup, check the logs, fix the conflict and retry
+  with update or reload.
 - Removing the integration deletes the stored records. TXT data is visible to
   the LAN. Never put credentials or sensitive information into records.
 - There is no separate daemon, polling loop or need for a Home Assistant token.
@@ -99,8 +102,7 @@ In a Python 3.13 virtual environment, run
 `python -m unittest discover -s tests -v`. Use `minimum` for the Home Assistant
 version in `hacs.json` or `dev` for Home Assistant's development branch.
 Each target uses the Zeroconf version from the corresponding Home Assistant
-manifest. Tests build real service records and mock the network. They do
-not start Home Assistant.
+manifest. The unit tests build real DNS-SD records and mock network calls.
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.
