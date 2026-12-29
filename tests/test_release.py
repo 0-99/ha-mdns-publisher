@@ -100,6 +100,15 @@ class ReleaseTests(unittest.TestCase):
             release.publish("refs/tags/v1.2.4", "abc", 12)
         self.assertEqual(gh.call_count, 5)
 
+    @patch("release.package", return_value="integration.zip")
+    @patch("release.gh")
+    def test_stable_from_earlier_main_commit(self, gh, package):
+        gh.side_effect = [ref_object("old"), "[]", ref_object("old"), "new", "ahead", ""]
+        release.publish("refs/tags/v1.2.4", "old", 12)
+        self.assertEqual(gh.call_args_list[-2], call(
+            "api", "repos/{owner}/{repo}/compare/old...new", "--jq", ".status"))
+        gh.assert_called_with("release", "create", "v1.2.4", "integration.zip",
+                              "--verify-tag", "--generate-notes")
 
     @patch("release.gh")
     def test_annotated_tag(self, gh):
@@ -109,12 +118,14 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
-    def test_reject_stale_or_moved_revisions(self, gh, package):
-        # A tag outside main, an earlier main commit, a moved tag and a
-        # missing ref must all fail before creating or deleting a release.
+    def test_reject_unmerged_or_moved_revisions(self, gh, package):
+        # Diverged branches, commits ahead of main, moved tags and missing
+        # refs must all fail before creating or deleting a release.
         for answers in (
             [ref_object("other")],
-            [ref_object("abc"), "[]", ref_object("abc"), "new-main"],
+            [ref_object("abc"), "[]", ref_object("abc"), "new-main", "behind"],
+            [ref_object("abc"), "[]", ref_object("abc"), "new-main", "diverged"],
+            [ref_object("abc"), "[]", ref_object("abc"), "new-main", RuntimeError("API")],
             [ref_object("abc"), "[]", ref_object("moved")],
             [ref_object("abc"), "[]", RuntimeError("missing tag")],
         ):

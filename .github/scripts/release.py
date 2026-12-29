@@ -71,14 +71,31 @@ def tag_commit(tag):
     return obj["sha"]
 
 
+def eligible_revision(sha, *, edge):
+    """Allow stable builds from main history, but only the latest Edge build."""
+    main = gh("api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha")
+    if main == sha:
+        return True
+    if edge:
+        print("A newer main revision has superseded this build.")
+        return False
+
+    # Compare immutable SHAs with the release commit as the base. Only
+    # "ahead" means main contains it. A side branch can be ahead of main
+    # or diverged from it, even when both branches contain the same files.
+    status = gh("api", f"repos/{{owner}}/{{repo}}/compare/{sha}...{main}", "--jq", ".status")
+    if status != "ahead":
+        raise ValueError("Stable releases require a commit in main history")
+    return True
+
+
 def publish(ref, sha, number):
     edge = ref == "refs/heads/main"
     tag = ref.removeprefix("refs/tags/")
     if not edge and (tag == ref or not STABLE.fullmatch(tag)):
         raise ValueError("Expected main or a stable vMAJOR.MINOR.PATCH tag")
 
-    # Reject historical main commits as well as unrelated branches. A tag
-    # can move while a run waits for tests or the publication queue.
+    # The tag can move while a run waits for tests or the publication queue.
     if not edge and tag_commit(tag) != sha:
         raise ValueError("Release tag no longer points to the tested revision")
 
@@ -107,12 +124,8 @@ def publish(ref, sha, number):
     # failure raises, so cleanup never runs after an incomplete publication.
     if not edge and tag_commit(tag) != sha:
         raise ValueError("Release tag moved while packaging")
-    main = gh("api", "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha")
-    if main != sha:
-        if edge:
-            print("A newer main revision has superseded this build.")
-            return
-        raise ValueError("Stable releases require the current tip of main")
+    if not eligible_revision(sha, edge=edge):
+        return
     gh("release", "create", tag, archive, *options)
     # The snapshot predates publication. Keep two earlier builds plus the
     # newly published one. A failed upload must never trigger deletion.
