@@ -15,6 +15,10 @@ sys.path.insert(0, str(ROOT / ".github/scripts"))
 import release
 
 
+def ref_object(sha, kind="commit"):
+    return json.dumps({"object": {"type": kind, "sha": sha}})
+
+
 def build(number):
     return dict(tag_name=f"v1.2.4-edge.{number}", prerelease=True,
                 draft=False, body=release.MARKER)
@@ -34,7 +38,9 @@ class ReleaseTests(unittest.TestCase):
                 manifest = json.loads(archive.read("manifest.json"))
                 self.assertEqual(manifest["version"], "1.2.4-edge.42")
                 self.assertEqual(manifest["domain"], source.parent.name)
-                for name in ("__init__.py", "services.yaml", "translations/de.json"):
+                for name in ("__init__.py", "services.yaml", "translations/de.json",
+                             "brand/icon.png", "brand/icon@2x.png",
+                             "brand/dark_icon.png", "brand/dark_icon@2x.png"):
                     self.assertIn(name, archive.namelist())
                 self.assertNotIn("__pycache__", " ".join(archive.namelist()))
             self.assertEqual(source.read_bytes(), original)
@@ -57,17 +63,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.obsolete(items, 2), ["v1.2.4-edge.9"])
         self.assertEqual(len(release.obsolete(items, 0)), 3)
 
-    @patch("release.gh", return_value="new")
-    def test_superseded(self, gh):
+    @patch("release.package", return_value="integration.zip")
+    @patch("release.gh", side_effect=["[]", "new"])
+    def test_superseded(self, gh, package):
         release.publish("refs/heads/main", "old", 12)
-        self.assertEqual(gh.call_count, 1)
+        self.assertEqual(gh.call_count, 2)
 
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
     def test_edge(self, gh, package):
         stable = build(1) | {"tag_name": "v1.2.3", "prerelease": False}
         pages = json.dumps([[build(9), build(10), build(11)], [stable]])
-        gh.side_effect = ["abc", pages, "previous", "", ""]
+        gh.side_effect = [pages, ref_object("previous"), "abc", "", ""]
         release.publish("refs/heads/main", "abc", 12)
         package.assert_called_once_with("1.2.4-edge.12")
         self.assertIn("--prerelease", gh.call_args_list[-2].args)
@@ -77,7 +84,7 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.gh")
     def test_stable(self, gh, package):
         pages = json.dumps([[build(9)]])
-        gh.side_effect = ["abc", pages, "", ""]
+        gh.side_effect = [ref_object("abc"), pages, ref_object("abc"), "abc", "", ""]
         release.publish("refs/tags/v1.2.4", "abc", 12)
         package.assert_called_once_with("1.2.4")
         self.assertEqual(gh.call_args_list[-2], call("release", "create", "v1.2.4",
@@ -87,7 +94,41 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
     def test_failed_upload_preserves_builds(self, gh, package):
-        gh.side_effect = ["abc", json.dumps([[build(9)]]), RuntimeError("upload failed")]
+        gh.side_effect = [ref_object("abc"), json.dumps([[build(9)]]),
+                          ref_object("abc"), "abc", RuntimeError("upload failed")]
         with self.assertRaisesRegex(RuntimeError, "upload failed"):
             release.publish("refs/tags/v1.2.4", "abc", 12)
-        self.assertEqual(gh.call_count, 3)
+        self.assertEqual(gh.call_count, 5)
+
+
+    @patch("release.gh")
+    def test_annotated_tag(self, gh):
+        gh.side_effect = [ref_object("object", "tag"), ref_object("abc")]
+        self.assertEqual(release.tag_commit("v1.2.3"), "abc")
+        self.assertTrue(gh.call_args.args[1].endswith("/git/tags/object"))
+
+    @patch("release.package", return_value="integration.zip")
+    @patch("release.gh")
+    def test_reject_stale_or_moved_revisions(self, gh, package):
+        # A tag outside main, an earlier main commit, a moved tag and a
+        # missing ref must all fail before creating or deleting a release.
+        for answers in (
+            [ref_object("other")],
+            [ref_object("abc"), "[]", ref_object("abc"), "new-main"],
+            [ref_object("abc"), "[]", ref_object("moved")],
+            [ref_object("abc"), "[]", RuntimeError("missing tag")],
+        ):
+            with self.subTest(answers=answers):
+                gh.reset_mock()
+                gh.side_effect = answers
+                with self.assertRaises((ValueError, RuntimeError)):
+                    release.publish("refs/tags/v1.2.4", "abc", 14)
+                self.assertTrue(all(c.args[0] == "api" for c in gh.call_args_list))
+
+    @patch("release.gh")
+    def test_stable_versions_must_increase(self, gh):
+        stable = build(1) | {"tag_name": "v1.2.4", "prerelease": False}
+        for tag in ("v1.2.4", "v1.2.3"):
+            gh.side_effect = [ref_object("abc"), json.dumps([[stable]])]
+            with self.assertRaisesRegex(ValueError, "increase"):
+                release.publish("refs/tags/" + tag, "abc", 14)

@@ -10,10 +10,15 @@ already be listening on the advertised port.
 
 ## Install
 
-1. In HACS, add https://github.com/0-99/ha-mdns-publisher as a custom
-   repository of type **Integration**. Download **mDNS Publisher** from HACS.
-   For manual installation, extract `integration.zip` from a
-   [release](https://github.com/0-99/ha-mdns-publisher/releases) into
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=0-99&repository=ha-mdns-publisher&category=integration)
+
+1. Open the link above or use **Add from link** in the Marketplace and enter
+   `https://github.com/0-99/ha-mdns-publisher`. Select **Integration** if
+   prompted. Adding a custom repository requires an administrator account
+   and a GitHub connection. Install **mDNS Publisher**.
+   On older installations, add the same URL as a custom integration
+   repository in HACS. For manual installation, extract `integration.zip`
+   from a [release](https://github.com/0-99/ha-mdns-publisher/releases) into
    `custom_components/mdns_publisher/` under your configuration directory.
 2. Restart Home Assistant. Under Settings → Devices & services, add
    **mDNS Publisher** once.
@@ -22,12 +27,13 @@ already be listening on the advertised port.
 
 ## Updates
 
-HACS offers stable releases by default. See the
+The Marketplace offers stable releases by default. See the
 [release notes](https://github.com/0-99/ha-mdns-publisher/releases) for changes.
-To test Edge builds, open the repository device under the HACS integration
-in Home Assistant, enable its disabled **Pre-release** switch entity and
-turn it on. To return to stable, turn it off and redownload a stable version
-or wait for the next stable update. Restart Home Assistant after installation.
+To test Edge builds, open **Settings → Devices & services → Marketplace** and
+select the mDNS Publisher device. Enable its **Pre-release** switch entity
+and turn it on. To return to stable, turn the switch off and reinstall a
+stable version or wait for the next stable update. Restart Home Assistant
+after updating.
 
 ## Example
 
@@ -103,6 +109,14 @@ In a Python 3.13 virtual environment, run
 version in `hacs.json` or `dev` for Home Assistant's development branch.
 Each target uses the Zeroconf version from the corresponding Home Assistant
 manifest. The unit tests build real DNS-SD records and mock network calls.
+
+## Releases
+
+After the checks on `main` pass, push a new tag such as `v0.1.0` on the
+current tip of `main`. The workflow runs the test matrix, Marketplace
+validation and Hassfest again. It checks the tag and branch before
+publishing. The release archive contains the version without the leading
+`v`. The source manifest keeps its development placeholder.
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.
