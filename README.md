@@ -112,11 +112,14 @@ manifest. The unit tests build real DNS-SD records and mock network calls.
 
 ## Releases
 
-After the checks on `main` pass, push a new tag such as `v0.1.0` on the
-current tip of `main`. The workflow runs the test matrix, Marketplace
-validation and Hassfest again. It checks the tag and branch before
-publishing. The release archive contains the version without the leading
-`v`. The source manifest keeps its development placeholder.
+The repository owner can push a new stable tag such as `v0.1.0` on any
+commit reachable from `main`. For a squash merge, tag the resulting commit
+on `main`. The workflow runs the test matrix, Marketplace validation and
+Hassfest on the selected revision. The publisher packages that revision
+even if `main` advances. The archive version omits the leading `v`.
+
+GitHub uses the workflow at the tagged commit. Check the release rules in
+that revision before tagging an older commit.
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.

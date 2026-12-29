@@ -95,8 +95,8 @@ jobs:
     steps:
       - run: sleep 600
 
-  # Git tags do not belong to branches. Check the commit against the live
-  # main ref before granting a separate job permission to publish.
+  # A tag push is eligible only when the repository owner created it.
+  # Check ancestry in a read-only job before granting publication rights.
   source:
     needs: [pr_checks, wait_for_edge]
     if: >-
@@ -107,26 +107,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      current: ${{ steps.guard.outputs.current }}
+      eligible: ${{ steps.guard.outputs.eligible }}
     steps:
-      - id: guard
-        name: Require the tested commit to be the current main tip
+      - name: Require the repository owner for stable releases
+        if: github.ref_type == 'tag'
         env:
-          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
         run: |
-          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          if [[ "$GITHUB_SHA" == "$main" ]]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            echo "::error::Release tags must point to the current main commit"
-            exit 1
-          else
+          test "$GITHUB_ACTOR_ID" = "$OWNER_ID"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER"
+      # Full history lets Git distinguish ancestors from unmerged branches.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Check the release commit against main
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+          elif [[ "$GITHUB_SHA" != "$(git rev-parse HEAD)" ]]; then
             echo "A newer main commit superseded this Edge build."
+            exit 0
           fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: source
-    if: always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.current == 'true' && github.event_name == 'push'
+    if: always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.eligible == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -135,15 +144,24 @@ jobs:
       group: publish-integration
       queue: max
     steps:
-      # Take the publisher from main and verify the actual checkout. Never
-      # execute a release script supplied only by the tag or a PR artifact.
+      # Take the publisher from main. The tested revision supplies only
+      # the package contents and can be an earlier commit on that branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: refs/heads/main
+          path: policy
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: revision
           persist-credentials: false
       - name: Verify the checkout before exposing the release token
+        working-directory: revision
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Package and publish the tested revision
+        working-directory: revision
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I .github/scripts/release.py
+        run: python3 -I "$GITHUB_WORKSPACE/policy/.github/scripts/release.py"
