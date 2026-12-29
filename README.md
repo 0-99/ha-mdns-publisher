@@ -102,12 +102,12 @@ Each target uses the Zeroconf version from the corresponding Home Assistant
 manifest. The automated tests run outside Home Assistant and build real
 DNS-SD records with a simulated network.
 
-We also tested `v0.0.1-edge.22` on Home Assistant Container 2026.12.3 after
-installing it through the Marketplace. A separate mDNS client confirmed that
-both services were discoverable, updating one left the other unchanged, and
-reloading the integration restored both with their latest TXT values. We
-then withdrew each service individually. This test covered an integration
-reload only. A full Home Assistant restart remains untested.
+We installed `v0.0.1-edge.22` through the Marketplace on Home Assistant
+Container 2026.12.3. A separate mDNS client verified that updating one of
+two services left the other unchanged. Both an integration reload and a
+full Home Assistant restart restored both services automatically with their
+latest TXT values. We also verified that each service could be withdrawn
+individually.
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.
