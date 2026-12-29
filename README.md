@@ -99,8 +99,15 @@ In a Python 3.13 virtual environment, run
 `python -m unittest discover -s tests -v`. Use `minimum` for the Home Assistant
 version in `hacs.json` or `dev` for Home Assistant's development branch.
 Each target uses the Zeroconf version from the corresponding Home Assistant
-manifest. Tests build real service records and mock the network. They do
-not start Home Assistant.
+manifest. The automated tests run outside Home Assistant and build real
+DNS-SD records with a simulated network.
+
+We also tested `v0.0.1-edge.22` on Home Assistant Container 2026.12.3 after
+installing it through the Marketplace. A separate mDNS client confirmed that
+both services were discoverable, updating one left the other unchanged, and
+reloading the integration restored both with their latest TXT values. We
+then withdrew each service individually. This test covered an integration
+reload only. A full Home Assistant restart remains untested.
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.
