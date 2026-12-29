@@ -6,12 +6,26 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from urllib.request import urlopen
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 
-def fetch(url):
-    with urlopen(url, timeout=30) as response:
-        return json.load(response)
+def fetch(url, fallback=None):
+    """Retry transient failures and bypass a busy raw content server."""
+    for attempt in range(3):
+        try:
+            target = fallback if attempt == 1 and fallback else url
+            request = Request(target, headers={"Accept": "application/vnd.github.raw+json" if fallback else "application/json"})
+            with urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except (URLError, TimeoutError) as error:
+            if isinstance(error, HTTPError) and error.code < 500 and error.code not in (403, 429):
+                raise
+            if attempt == 2:
+                raise
+            print(f"Retrying {target} after {error}", flush=True)
+            time.sleep(2 ** attempt)
 
 
 def resolve(channel):
@@ -27,8 +41,11 @@ def resolve(channel):
 
     if channel != "dev" and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", ref):
         raise ValueError(f"Unexpected Home Assistant release: {ref}")
-    manifest = fetch(f"https://raw.githubusercontent.com/home-assistant/core/{ref}/"
-                     "homeassistant/components/zeroconf/manifest.json")
+    path = "homeassistant/components/zeroconf/manifest.json"
+    manifest = fetch(
+        f"https://raw.githubusercontent.com/home-assistant/core/{ref}/{path}",
+        f"https://api.github.com/repos/home-assistant/core/contents/{path}?ref={ref}",
+    )
 
     # Pass only an exact package pin to pip. Fail visibly if upstream changes
     # its dependency format rather than silently testing a different version.
