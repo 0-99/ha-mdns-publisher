@@ -1,78 +1,22 @@
-name: Tests
-# Test the proposed merge on pull requests and the resulting main branch
-# after merge. Keep untrusted contributions on the pull_request event.
+name: Edge
+# Keep the original workflow path. Edge tags use this workflow's run number.
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-# The test job only needs read access to the repository.
+
 permissions:
   contents: read
-jobs:
-  # Only tag pushes can reuse the manual workflow's checks. Missing or
-  # unverifiable evidence falls back to running the full test suite.
-  verification:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      verified: ${{ steps.run.outputs.verified }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: refs/heads/main
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - id: run
-        name: Verify the manual release gate for this exact tag and SHA
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OWNER_ID: ${{ github.repository_owner_id }}
-        run: python3 -I .github/scripts/verify_run.py
 
+jobs:
   checks:
-    needs: verification
-    if: >-
-      always() && !cancelled() &&
-      needs.verification.outputs.verified != 'true'
     uses: ./.github/workflows/checks.yml
     with:
       revision: ${{ github.sha }}
 
-  # Preserve the exact status name required by the main branch ruleset.
-  # A skipped suite is acceptable only with a verified manual release.
-  pr_checks:
-    name: PR checks
-    needs: [verification, checks]
-    if: always()
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Require all checks to pass
-        env:
-          RESULT: ${{ needs.checks.result }}
-          VERIFIED: ${{ needs.verification.outputs.verified }}
-          VERIFICATION: ${{ needs.verification.result }}
-        run: |
-          if [[ "$RESULT" == skipped && "$VERIFICATION" == success ]]; then
-            test "$VERIFIED" = true
-          else
-            test "$RESULT" = success
-          fi
-
-  # Edge builds wait ten minutes for further merges to main. A newer push
-  # replaces the pending build. Stable tags skip the delay. Both channels
-  # require the test matrix, Marketplace validation and Hassfest to pass.
+  # Wait ten minutes after checks pass. A newer successful run replaces
+  # the pending delay. The publisher also checks main before uploading.
   wait_for_edge:
-    if: >-
-      !cancelled() && needs.pr_checks.result == 'success' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: pr_checks
+    needs: checks
     runs-on: ubuntu-latest
     permissions: {}
     timeout-minutes: 12
@@ -82,73 +26,8 @@ jobs:
     steps:
       - run: sleep 600
 
-  # A tag push is eligible only when the repository owner created it.
-  # Check ancestry in a read-only job before granting publication rights.
-  source:
-    needs: [pr_checks, wait_for_edge]
-    if: >-
-      always() && !cancelled() && github.event_name == 'push' &&
-      needs.pr_checks.result == 'success' && !github.event.deleted &&
-      ((github.ref == 'refs/heads/main' && needs.wait_for_edge.result == 'success') ||
-       (github.ref_type == 'tag' && github.event.created && !github.event.forced))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      eligible: ${{ steps.guard.outputs.eligible }}
-    steps:
-      - name: Require the repository owner for stable releases
-        if: github.ref_type == 'tag'
-        env:
-          OWNER_ID: ${{ github.repository_owner_id }}
-        run: |
-          test "$GITHUB_ACTOR_ID" = "$OWNER_ID"
-          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER"
-      # Full history lets Git distinguish ancestors from unmerged branches.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: refs/heads/main
-          fetch-depth: 0
-          persist-credentials: false
-      - id: guard
-        name: Check the release commit against main
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            git merge-base --is-ancestor "$GITHUB_SHA" HEAD
-          elif [[ "$GITHUB_SHA" != "$(git rev-parse HEAD)" ]]; then
-            echo "A newer main commit superseded this Edge build."
-            exit 0
-          fi
-          echo "eligible=true" >> "$GITHUB_OUTPUT"
-
   publish:
-    needs: source
-    if: always() && !cancelled() && needs.source.result == 'success' && needs.source.outputs.eligible == 'true' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    needs: wait_for_edge
     permissions:
       contents: write
-    concurrency:
-      group: publish-integration
-      queue: max
-    steps:
-      # Take the publisher from main. The tested revision supplies only
-      # the package contents and can be an earlier commit on that branch.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: refs/heads/main
-          path: policy
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          path: revision
-          persist-credentials: false
-      - name: Verify the checkout before exposing the release token
-        working-directory: revision
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Package and publish the tested revision
-        working-directory: revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I "$GITHUB_WORKSPACE/policy/.github/scripts/release.py"
+    uses: ./.github/workflows/publish.yml

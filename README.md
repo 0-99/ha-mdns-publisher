@@ -187,7 +187,9 @@ release. For example, after `v1.2.3`, a build might be labeled
 `v1.2.4-edge.42`. The final number identifies the workflow run.
 
 See [GitHub Releases](https://github.com/0-99/ha-mdns-publisher/releases)
-for downloads and release notes. The comments in
-[stable.yml](.github/workflows/stable.yml) explain how to create a stable
-tag. The comments in [tests.yml](.github/workflows/tests.yml) describe
-the checks and publication process for both channels.
+for downloads and release notes. The workflow comments describe
+[stable tag creation](.github/workflows/stable.yml),
+[stable releases](.github/workflows/release.yml) and
+[Edge builds](.github/workflows/tests.yml). Both channels share the same
+[checks](.github/workflows/checks.yml) and
+[publication steps](.github/workflows/publish.yml).
