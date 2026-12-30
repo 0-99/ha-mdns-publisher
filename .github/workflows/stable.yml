@@ -1,4 +1,9 @@
 # Run from Actions on main. Leave the SHA blank to use main at dispatch.
+# To release an older revision, enter its full commit SHA from main history.
+# For a squash merge, use the resulting commit on main. The owner can also
+# push a stable tag directly. Both paths trigger the Tests workflow from
+# the tagged revision, so review that workflow before tagging older commits.
+#
 # The first increment starts at 0.0.0. Choose minor for v0.1.0.
 # Later runs use the highest published stable version and ignore drafts
 # and prereleases. Follow Tests on the new tag for checks and publication.

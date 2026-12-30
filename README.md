@@ -178,14 +178,16 @@ manifest. The unit tests build real DNS-SD records and mock network calls.
 
 ## Releases
 
-The repository owner can push a new stable tag such as `v0.1.0` on any
-commit reachable from `main`. For a squash merge, tag the resulting commit
-on `main`. The workflow runs the test matrix, Marketplace validation and
-Hassfest on the selected revision. The publisher packages that revision
-even if `main` advances. The archive version omits the leading `v`.
+**Stable** releases are the default for everyday use. In `v1.2.3`, the
+three numbers represent the major, minor and patch versions. Home Assistant
+shows the installed version without the leading `v`.
 
-GitHub uses the workflow at the tagged commit. Check the release rules in
-that revision before tagging an older commit.
+**Edge** builds let you try changes from `main` before the next stable
+release. For example, after `v1.2.3`, a build might be labeled
+`v1.2.4-edge.42`. The final number identifies the workflow run.
 
-Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
-the workflow run. The release title and notes identify the source commit.
+See [GitHub Releases](https://github.com/0-99/ha-mdns-publisher/releases)
+for downloads and release notes. The comments in
+[stable.yml](.github/workflows/stable.yml) explain how to create a stable
+tag. The comments in [tests.yml](.github/workflows/tests.yml) describe
+the checks and publication process for both channels.
