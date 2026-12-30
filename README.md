@@ -193,3 +193,18 @@ for downloads and release notes. The workflow comments describe
 [Edge builds](.github/workflows/tests.yml). Both channels share the same
 [checks](.github/workflows/checks.yml) and
 [publication steps](.github/workflows/publish.yml).
+
+### Verify a download
+
+For releases with a [build attestation](https://github.com/0-99/ha-mdns-publisher/attestations),
+use the GitHub CLI to check the downloaded ZIP against the publishing workflow.
+Set `TAG` to the stable release you downloaded.
+
+```sh
+gh attestation verify integration.zip --repo 0-99/ha-mdns-publisher \
+  --signer-workflow 0-99/ha-mdns-publisher/.github/workflows/publish.yml \
+  --source-ref "refs/tags/${TAG:?Set TAG to the release tag including v}"
+```
+
+For Edge, replace the last line with `--source-ref refs/heads/main --source-digest "$SHA"`,
+where `SHA` is the full commit ID in the release notes.

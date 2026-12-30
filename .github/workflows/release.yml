@@ -50,4 +50,6 @@ jobs:
         needs.verification.outputs.verified == 'true'))
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/publish.yml

@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 EDGE = re.compile(STABLE.pattern + r"-edge\.([0-9]+)")
+ARCHIVE = "integration.zip"
 MARKER = "<!-- hacs-edge-build -->"
 
 
@@ -27,6 +28,9 @@ def package(version):
         raise ValueError("Integration directory must match its domain")
     manifest["version"] = version
     archive = json.loads(Path("hacs.json").read_text())["filename"]
+    # The attestation action and the publisher must use the same path.
+    if archive != ARCHIVE or Path(archive).is_symlink():
+        raise ValueError("Expected a regular integration.zip archive")
     # HACS extracts the asset into the integration directory itself.
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         for path in sorted(root.rglob("*")):
@@ -125,11 +129,17 @@ def prepare_tag(increment, commit, head):
     if kind.strip() != "commit":
         raise ValueError("Expected a commit")
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], check=True)
+    # A tag push uses the workflow at the target commit. Detect legacy
+    # publishers before creating a protected tag they cannot release.
+    if subprocess.run(["git", "grep", "-q", "-F", "actions/attest@", sha,
+                       "--", ".github/workflows/publish.yml"]).returncode:
+        raise ValueError("Selected commit predates archive attestations")
     _, previous = release_history()
     return next_tag(previous, increment), sha
 
 
-def publish(ref, sha, number):
+def release_plan(ref, sha, number):
+    """Resolve the release before packaging and again after signing."""
     edge = ref == "refs/heads/main"
     tag = ref.removeprefix("refs/tags/")
     if not edge and (tag == ref or not STABLE.fullmatch(tag)):
@@ -160,7 +170,42 @@ def publish(ref, sha, number):
             history = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/commits/{tag}"
             options.extend(["--title", tag, "--notes", f"**Full Changelog**: {history}"])
 
-    archive = package(tag[1:])
+    return tag, options, releases
+
+
+def prepare_archive(ref, sha, number):
+    """Produce the only ZIP that may be signed and uploaded by this job."""
+    plan = release_plan(ref, sha, number)
+    if not plan or not eligible_revision(sha, edge=ref == "refs/heads/main"):
+        return None
+    tag, _, _ = plan
+    package(tag[1:])
+    return tag
+
+
+def verified_archive(tag, ref, sha):
+    """Require the bundle from this job and verify the actual upload bytes."""
+    if tag != os.environ["PACKAGED_TAG"]:
+        raise ValueError("Release version changed after packaging")
+    bundle = os.environ["ATTESTATION_BUNDLE"]
+    if not bundle or not Path(bundle).is_file():
+        raise ValueError("Missing attestation bundle")
+    repo = os.environ["GITHUB_REPOSITORY"]
+    # The reusable workflow is the signer. Edge builds originate on main,
+    # while stable builds originate on their version tag.
+    gh("attestation", "verify", ARCHIVE, "--bundle", bundle, "--repo", repo,
+       "--signer-workflow", f"{repo}/.github/workflows/publish.yml",
+       "--source-ref", ref, "--source-digest", sha)
+    return ARCHIVE
+
+
+def publish(ref, sha, number):
+    plan = release_plan(ref, sha, number)
+    if not plan:
+        return
+    tag, options, releases = plan
+    edge = ref == "refs/heads/main"
+    archive = verified_archive(tag, ref, sha)
     # Resolve both refs again just before the write. A missing ref or API
     # failure raises, so cleanup never runs after an incomplete publication.
     if not edge and tag_commit(tag) != sha:
@@ -180,5 +225,14 @@ if __name__ == "__main__":
         tag, sha = prepare_tag(os.environ["INCREMENT"], os.environ["COMMIT"], os.environ["GITHUB_SHA"])
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             print(f"tag={tag}", f"sha={sha}", sep="\n", file=output)
-    elif len(sys.argv) == 1:
-        publish(os.environ["GITHUB_REF"], os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]))
+    elif sys.argv[1:] in (["--package"], ["--publish"]):
+        args = (os.environ["GITHUB_REF"], os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]))
+        if sys.argv[1] == "--package":
+            tag = prepare_archive(*args)
+            if tag:
+                with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                    print(f"tag={tag}", file=output)
+        else:
+            publish(*args)
+    else:
+        raise SystemExit("Expected --prepare-tag, --package or --publish. An attestation is required.")

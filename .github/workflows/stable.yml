@@ -1,5 +1,6 @@
 # Run from Actions on main. Leave the SHA blank to use main at dispatch.
-# To release an older revision, enter its full commit SHA from main history.
+# For an earlier main revision, enter its full commit SHA. Its publication
+# workflow must support archive attestations.
 # For a squash merge, use the resulting commit on main. The owner can also
 # push a stable tag directly. Both paths trigger the stable release workflow from
 # the tagged revision, so review that workflow before tagging older commits.
