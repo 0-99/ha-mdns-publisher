@@ -23,19 +23,26 @@ def verified(tag, sha, repository, owner):
     target = annotation["object"]
     if target["type"] != "commit" or target["sha"] != sha or annotation["tag"] != tag:
         return False
-    match = re.fullmatch(rf"Release {re.escape(tag)}\n\nValidation-run: ([0-9]+)",
-                         annotation["message"].strip())
+    # GitHub can include the armored signature in the message. Only
+    # reuse checks when GitHub verified the tag and the caller matches.
+    # Direct or unsigned tags still go through the full test suite.
+    if annotation.get("verification", {}).get("verified") is not True:
+        return False
+    message = annotation["message"].partition("\n-----BEGIN SSH SIGNATURE-----")[0]
+    match = re.fullmatch(rf"Release {re.escape(tag)}\n\nTriggered-by: @([\w-]+)\n"
+                         r"Validation-run: ([0-9]+)", message.strip())
     if not match:
         return False
 
     # The dispatch SHA can differ from the selected historical commit.
     # Check the job names, which the workflow derives from validated inputs.
-    path = "actions/runs/" + match[1]
+    caller, run_id = match.groups()
+    path = "actions/runs/" + run_id
     run = api(path)
     if not (run["path"] == ".github/workflows/stable.yml"
             and run["event"] == "workflow_dispatch" and run["run_attempt"] == 1
             and run["head_branch"] == "main" and run["head_repository"]["full_name"] == repository
-            and str(run["actor"]["id"]) == owner):
+            and str(run["actor"]["id"]) == owner and run["actor"]["login"] == caller):
         return False
 
     jobs = api(path + "/jobs")["jobs"]
