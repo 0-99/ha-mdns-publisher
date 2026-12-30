@@ -149,9 +149,14 @@ def publish(ref, sha, number):
     else:
         if previous and stable_key(tag) <= stable_key(previous):
             raise ValueError("Stable versions must increase")
-        options = ["--verify-tag", "--generate-notes"]
+        options = ["--verify-tag"]
         if previous:
-            options.extend(["--notes-start-tag", previous])
+            options.extend(["--generate-notes", "--notes-start-tag", previous])
+        else:
+            # GitHub can pick an Edge tag when no starting tag is given.
+            # The first stable release covers the entire history up to this tag.
+            history = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/commits/{tag}"
+            options.extend(["--title", tag, "--notes", f"**Full Changelog**: {history}"])
 
     archive = package(tag[1:])
     # Resolve both refs again just before the write. A missing ref or API

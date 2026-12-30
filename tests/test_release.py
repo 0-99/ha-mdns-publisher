@@ -2,6 +2,7 @@
 
 from contextlib import chdir
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,6 +26,7 @@ def build(number):
                 draft=False, body=release.MARKER)
 
 
+@patch.dict(os.environ, GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY="owner/repo")
 class ReleaseTests(unittest.TestCase):
     def test_archive(self):
         # Package a copy so a test failure can never dirty the working tree.
@@ -83,13 +85,14 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
-    def test_stable(self, gh, package):
+    def test_first_stable_uses_full_history_even_with_edge_releases(self, gh, package):
         pages = json.dumps([[build(9)]])
         gh.side_effect = [ref_object("abc"), pages, ref_object("abc"), "abc", "", ""]
         release.publish("refs/tags/v1.2.4", "abc", 12)
         package.assert_called_once_with("1.2.4")
         self.assertEqual(gh.call_args_list[-2], call("release", "create", "v1.2.4",
-                         "integration.zip", "--verify-tag", "--generate-notes"))
+                         "integration.zip", "--verify-tag", "--title", "v1.2.4", "--notes",
+                         "**Full Changelog**: https://github.com/owner/repo/commits/v1.2.4"))
         gh.assert_called_with("release", "delete", "v1.2.4-edge.9", "--yes", "--cleanup-tag")
 
     @patch("release.package", return_value="integration.zip")
@@ -104,12 +107,15 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
     def test_stable_from_earlier_main_commit(self, gh, package):
-        gh.side_effect = [ref_object("old"), "[]", ref_object("old"), "new", "ahead", ""]
+        previous = build(1) | {"tag_name": "v1.2.3", "prerelease": False}
+        # A newer Edge release must never become the comparison baseline.
+        pages = json.dumps([[build(42) | {"body": None}], [previous]])
+        gh.side_effect = [ref_object("old"), pages, ref_object("old"), "new", "ahead", ""]
         release.publish("refs/tags/v1.2.4", "old", 12)
         self.assertEqual(gh.call_args_list[-2], call(
             "api", "repos/{owner}/{repo}/compare/old...new", "--jq", ".status"))
         gh.assert_called_with("release", "create", "v1.2.4", "integration.zip",
-                              "--verify-tag", "--generate-notes")
+                              "--verify-tag", "--generate-notes", "--notes-start-tag", "v1.2.3")
 
     @patch("release.gh")
     def test_annotated_tag(self, gh):

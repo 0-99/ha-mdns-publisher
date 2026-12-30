@@ -11,82 +11,67 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    name: mDNS Publisher tests (${{ matrix.channel }})
-    # Run every supported Zeroconf target even when another one fails.
-    # The required PR aggregate and both release paths depend on all three.
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [minimum, stable, dev]
+  # Only tag pushes can reuse the manual workflow's checks. Missing or
+  # unverifiable evidence falls back to running the full test suite.
+  verification:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # Pin actions to reviewed revisions and keep checkout credentials out
-      # of the working tree when running contributor code.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      # Resolve the Python package from the corresponding upstream manifest.
-      - name: Install Zeroconf for Home Assistant ${{ matrix.channel }}
-        run: python .github/scripts/install_zeroconf.py ${{ matrix.channel }}
-      # Unit tests import the publisher directly. Compile the rest of the
-      # integration as well to catch syntax errors in the HA entry points.
-      - run: python -m compileall -q custom_components .github/scripts
-      - run: python -m unittest discover -s tests -v
-
-  # These actions run in separate read-only jobs. Neither can modify the
-  # checkout, credentials or archive used by the publication job.
-  marketplace:
-    name: Marketplace validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.run.outputs.verified }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: refs/heads/main
           persist-credentials: false
-      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
-        with:
-          category: integration
-          comment: "false"
+          sparse-checkout: .github/scripts
+      - id: run
+        name: Verify the manual release gate for this exact tag and SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: python3 -I .github/scripts/verify_run.py
 
-  hassfest:
-    name: Hassfest
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
+  checks:
+    needs: verification
+    if: >-
+      always() && !cancelled() &&
+      needs.verification.outputs.verified != 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      revision: ${{ github.sha }}
 
-  # Keep the exact name required by the default branch ruleset. Apply the
-  # same gates to releases. A skipped or cancelled dependency must fail.
+  # Preserve the exact status name required by the main branch ruleset.
+  # A skipped suite is acceptable only with a verified manual release.
   pr_checks:
     name: PR checks
-    needs: [test, marketplace, hassfest]
+    needs: [verification, checks]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Require all checks to pass
         env:
-          TEST_RESULT: ${{ needs.test.result }}
-          MARKETPLACE_RESULT: ${{ needs.marketplace.result }}
-          HASSFEST_RESULT: ${{ needs.hassfest.result }}
+          RESULT: ${{ needs.checks.result }}
+          VERIFIED: ${{ needs.verification.outputs.verified }}
+          VERIFICATION: ${{ needs.verification.result }}
         run: |
-          test "$TEST_RESULT" = success
-          test "$MARKETPLACE_RESULT" = success
-          test "$HASSFEST_RESULT" = success
+          if [[ "$RESULT" == skipped && "$VERIFICATION" == success ]]; then
+            test "$VERIFIED" = true
+          else
+            test "$RESULT" = success
+          fi
 
   # Edge builds wait ten minutes for further merges to main. A newer push
   # replaces the pending build. Stable tags skip the delay. Both channels
   # require the test matrix, Marketplace validation and Hassfest to pass.
   wait_for_edge:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && needs.pr_checks.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: pr_checks
     runs-on: ubuntu-latest
     permissions: {}
