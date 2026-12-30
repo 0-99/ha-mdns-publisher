@@ -61,7 +61,7 @@ def edge_tag(previous, number):
     return f"{next_tag(previous, 'patch')}-edge.{number}"
 
 
-def obsolete(releases, keep):
+def obsolete_edge_builds(releases):
     """Only prune marked, published prereleases with our exact tag format."""
     builds = [
         item["tag_name"] for item in releases
@@ -70,7 +70,9 @@ def obsolete(releases, keep):
         and MARKER in (item["body"] or "")
     ]
     builds.sort(key=lambda tag: tuple(map(int, EDGE.fullmatch(tag).groups())), reverse=True)
-    return builds[keep:]
+    # The snapshot predates publication. Two previous builds plus the new
+    # one make three, even when a stable release changed the version prefix.
+    return builds[2:]
 
 
 def tag_commit(tag):
@@ -166,10 +168,11 @@ def publish(ref, sha, number):
     if not eligible_revision(sha, edge=edge):
         return
     gh("release", "create", tag, archive, *options)
-    # The snapshot predates publication. Keep two earlier builds plus the
-    # newly published one. A failed upload must never trigger deletion.
-    for old in obsolete(releases, keep=2 if edge else 0):
-        gh("release", "delete", old, "--yes", "--cleanup-tag")
+    # A stable release can target an older commit than the latest Edge.
+    # Only a successful Edge publication advances the retention window.
+    if edge:
+        for old in obsolete_edge_builds(releases):
+            gh("release", "delete", old, "--yes", "--cleanup-tag")
 
 
 if __name__ == "__main__":
