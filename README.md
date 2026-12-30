@@ -4,11 +4,10 @@ Make services running on your Home Assistant host discoverable on the local
 network. Publish multiple DNS-SD records, update their TXT properties from
 automations and withdraw them individually.
 
-The integration uses Home Assistant's shared Zeroconf instance. It advertises
-existing endpoints on the host's network addresses. The service itself must
-already be listening on the advertised port.
+The service must already be running on the Home Assistant host and reachable
+on the port you advertise.
 
-## Install
+## Installation
 
 [![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=0-99&repository=ha-mdns-publisher&category=integration)
 
@@ -35,11 +34,24 @@ and turn it on. To return to stable, turn the switch off and reinstall a
 stable version or wait for the next stable update. Restart Home Assistant
 after updating.
 
-## Example
+## How it works
 
-Suppose two HTTP dashboards run on the Home Assistant host. Advertise both,
-then update the path of one dashboard without changing the other. Run each
-action separately in Developer tools → Actions.
+mDNS Publisher uses Home Assistant's shared Zeroconf instance to announce
+services via Multicast DNS (mDNS) and DNS-Based Service Discovery (DNS-SD).
+Clients such as Bonjour and Avahi can discover the host, port and optional
+TXT properties of each service. The integration runs locally and responds
+to events without polling or a separate daemon.
+
+## Examples
+
+Run each single action in **Developer tools → Actions** in YAML mode. Adjust
+the names, ports and paths to match services on your host. Choose a unique
+local `id` for each record. Other devices see the `name` when browsing.
+
+### Advertise a web dashboard
+
+Suppose a weather dashboard is available at `/weather` on TCP port 8081.
+Publish it once so clients browsing for HTTP services can find it.
 
 ```yaml
 action: mdns_publisher.publish
@@ -50,41 +62,96 @@ data:
   port: 8081
   properties:
     path: "/weather"
----
-action: mdns_publisher.publish
-data:
-  id: energy
-  name: Energy Dashboard
-  type: _http._tcp.local.
-  port: 8082
-  properties:
-    path: "/energy"
----
-action: mdns_publisher.update
-data:
-  id: weather
-  properties:
-    path: "/forecast"
 ```
 
-On another device on the same multicast network, run
-`avahi-browse -rt _http._tcp`. Check the advertised ports and paths.
-Browsers can cache older values briefly.
+### Advertise an MQTT broker
 
-Withdraw the two records when you finish the example.
+If a broker listens on TCP port 1883 on the same host, publish it under a
+second ID. Clients that browse for MQTT brokers can now find the endpoint.
+Home Assistant's [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery)
+uses MQTT topics to configure devices and is independent of this announcement.
+
+```yaml
+action: mdns_publisher.publish
+data:
+  id: broker
+  name: Home MQTT Broker
+  type: _mqtt._tcp.local.
+  port: 1883
+```
+
+### Change the advertised path during maintenance
+
+Publish the weather dashboard first. Create a **Toggle** helper with the
+entity ID `input_boolean.dashboard_maintenance` or substitute your own.
+Paste the following into the YAML editor of a new automation.
+
+```yaml
+alias: Update the advertised weather dashboard path
+triggers:
+  - trigger: state
+    entity_id: input_boolean.dashboard_maintenance
+    to:
+      - "on"
+      - "off"
+actions:
+  - action: mdns_publisher.update
+    data:
+      id: weather
+      properties:
+        path: "{{ '/maintenance' if trigger.to_state.state == 'on' else '/weather' }}"
+mode: queued
+```
+
+Turn the helper on to advertise `/maintenance` and off to restore `/weather`.
+Only the TXT property changes. The web server must serve both paths.
+Clients decide whether to use the advertised path.
+
+### Verify discovery
+
+Use a second device on the same multicast network. On Linux, resolve both
+services with Avahi.
+
+```sh
+avahi-browse -rt _http._tcp
+avahi-browse -rt _mqtt._tcp
+```
+
+On macOS, run each command separately and press Ctrl+C to stop it.
+
+```sh
+dns-sd -L "Weather Dashboard" _http._tcp local.
+dns-sd -L "Home MQTT Broker" _mqtt._tcp local.
+```
+
+Check the port and the dashboard's `path` value after toggling the helper.
+Discovery clients may briefly show cached values.
+
+### Withdraw a service
+
+Disable the example automation before removing the dashboard record.
+This action also deletes the saved record. The web server keeps running.
 
 ```yaml
 action: mdns_publisher.remove
 data:
   id: weather
----
-action: mdns_publisher.remove
-data:
-  id: energy
 ```
 
-## Behavior
+If you also advertised the MQTT broker, remove it separately.
 
+```yaml
+action: mdns_publisher.remove
+data:
+  id: broker
+```
+
+## Behavior and limitations
+
+- Advertisements use the Home Assistant host's network addresses. Publishing
+  a record does not start a server, implement a protocol or forward traffic
+  to another device. Discovery across VLANs requires a network configured
+  to relay mDNS traffic.
 - IDs use lowercase letters, digits, underscores and hyphens (1–64). Instance
   names are single labels without dots, up to 63 UTF-8 bytes.
 - Types use `_service._tcp.local.` or `_service._udp.local.`. Ports range from
@@ -99,7 +166,6 @@ data:
   with update or reload.
 - Removing the integration deletes the stored records. TXT data is visible to
   the LAN. Never put credentials or sensitive information into records.
-- There is no separate daemon, polling loop or need for a Home Assistant token.
 
 ## Development
 
