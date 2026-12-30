@@ -43,11 +43,22 @@ def stable_key(tag):
     return tuple(map(int, STABLE.fullmatch(tag).groups()))
 
 
+def next_tag(previous, increment):
+    """Start at zero and reset all components below the chosen one."""
+    major, minor, patch = stable_key(previous or "v0.0.0")
+    if increment == "major":
+        return f"v{major + 1}.0.0"
+    if increment == "minor":
+        return f"v{major}.{minor + 1}.0"
+    if increment == "patch":
+        return f"v{major}.{minor}.{patch + 1}"
+    raise ValueError("Expected major, minor or patch")
+
+
 def edge_tag(previous, number):
     # A development build of the next patch sorts above the current stable release and
     # below any subsequent stable release, including a minor or major bump.
-    major, minor, patch = stable_key(previous or "v0.0.0")
-    return f"v{major}.{minor}.{patch + 1}-edge.{number}"
+    return f"{next_tag(previous, 'patch')}-edge.{number}"
 
 
 def obsolete(releases, keep):
@@ -100,11 +111,8 @@ def release_history():
     return releases, previous
 
 
-def prepare_tag(version, commit, head):
+def prepare_tag(increment, commit, head):
     """Pin the request to main at dispatch, even if another PR merges."""
-    tag = version if version.startswith("v") else "v" + version
-    if not STABLE.fullmatch(tag):
-        raise ValueError("Expected a stable version such as 0.1.0")
     sha = (commit or head).lower()
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
         raise ValueError("Provide a full commit SHA or leave the field blank")
@@ -116,9 +124,7 @@ def prepare_tag(version, commit, head):
         raise ValueError("Expected a commit")
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], check=True)
     _, previous = release_history()
-    if previous and stable_key(tag) <= stable_key(previous):
-        raise ValueError("Stable versions must increase")
-    return tag, sha
+    return next_tag(previous, increment), sha
 
 
 def publish(ref, sha, number):
@@ -163,7 +169,7 @@ def publish(ref, sha, number):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--prepare-tag"]:
-        tag, sha = prepare_tag(os.environ["VERSION"], os.environ["COMMIT"], os.environ["GITHUB_SHA"])
+        tag, sha = prepare_tag(os.environ["INCREMENT"], os.environ["COMMIT"], os.environ["GITHUB_SHA"])
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             print(f"tag={tag}", f"sha={sha}", sep="\n", file=output)
     elif len(sys.argv) == 1:

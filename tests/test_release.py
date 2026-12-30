@@ -168,20 +168,33 @@ class ManualTagTests(unittest.TestCase):
             git("commit", "-q", "--allow-empty", "-m", "unmerged")
             feature = git("rev-parse", "HEAD")
 
-            self.assertEqual(release.prepare_tag("0.1.0", "", head), ("v0.1.0", head))
-            self.assertEqual(release.prepare_tag("v0.1.0", old, head), ("v0.1.0", old))
+            self.assertEqual(release.prepare_tag("minor", "", head), ("v0.1.0", head))
+            self.assertEqual(release.prepare_tag("minor", old, head), ("v0.1.0", old))
             for sha in (later, feature):
                 with self.assertRaises(subprocess.CalledProcessError):
-                    release.prepare_tag("0.1.0", sha, head)
-            with self.assertRaisesRegex(ValueError, "increase"):
-                release.prepare_tag("0.0.9", "", head)
+                    release.prepare_tag("minor", sha, head)
             with self.assertRaisesRegex(ValueError, "Expected a commit"):
-                release.prepare_tag("0.1.0", git("rev-parse", "HEAD^{tree}"), head)
+                release.prepare_tag("minor", git("rev-parse", "HEAD^{tree}"), head)
+
+    def test_increments(self):
+        for increment, expected in (("major", "v2.0.0"), ("minor", "v1.10.0"),
+                                    ("patch", "v1.9.4")):
+            self.assertEqual(release.next_tag("v1.9.3", increment), expected)
+        self.assertEqual(release.next_tag(None, "minor"), "v0.1.0")
+
+    @patch("release.gh")
+    def test_stable_baseline(self, gh):
+        stable = build(1) | {"tag_name": "v1.10.0", "prerelease": False}
+        gh.return_value = json.dumps([[build(2), stable, stable | {"tag_name": "v1.9.9"}],
+                                      [stable | {"tag_name": "v2.0.0", "draft": True}]])
+        self.assertEqual(release.release_history()[1], "v1.10.0")
+        gh.return_value = json.dumps([[build(1)]])
+        self.assertIsNone(release.release_history()[1])
 
     def test_reject_invalid_inputs(self):
-        for version in ("v01.0.0", "v1.2.3-edge.4", "v1.2.3\nsha=x", "latest"):
-            with self.assertRaisesRegex(ValueError, "stable version"):
-                release.prepare_tag(version, "", "a" * 40)
+        for increment in ("", "0.1.0", "edge", "minor\nsha=x"):
+            with self.assertRaisesRegex(ValueError, "major, minor or patch"):
+                release.next_tag(None, increment)
         for sha in ("main", "HEAD~1", "abc", "a" * 40 + "\ntag=x"):
             with self.assertRaisesRegex(ValueError, "full commit SHA"):
-                release.prepare_tag("1.2.3", sha, "a" * 40)
+                release.prepare_tag("patch", sha, "a" * 40)

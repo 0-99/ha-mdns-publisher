@@ -179,7 +179,13 @@ manifest. The unit tests build real DNS-SD records and mock network calls.
 ## Releases
 
 The repository owner can open **Actions → Create stable release → Run
-workflow** on `main`. Enter a version such as `0.1.0` or `v0.1.0`. Leave
+workflow** on `main`. Choose which component of the highest published stable
+version to increment. From `1.2.3`, **patch** (default) yields `1.2.4`,
+**minor** yields `1.3.0` and **major** yields `2.0.0`. Drafts and
+pre-releases are ignored. The initial baseline is `0.0.0`, so choose
+**minor** for `0.1.0`.
+
+Start a fresh run for each tag. Reruns skip tag creation. Leave
 the commit field empty to use the tip of `main` when the run starts, or
 enter the full SHA of an earlier commit reachable from `main`.
 

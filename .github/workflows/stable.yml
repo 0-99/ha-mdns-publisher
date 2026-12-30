@@ -2,10 +2,12 @@ name: Create stable release
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Stable version (for example 0.1.0 or v0.1.0)
+      increment:
+        description: Version component to increment
         required: true
-        type: string
+        type: choice
+        default: patch
+        options: [patch, minor, major]
       commit:
         description: Optional full commit SHA (leave blank for main HEAD at dispatch)
         required: false
@@ -16,10 +18,10 @@ permissions:
 
 jobs:
   validate:
-    # A rerun also needs the owner's identity. Never load policy from a
-    # user-selected branch or from the historical release candidate.
+    # A rerun could increment the version again after publication.
+    # Require a fresh dispatch from the owner on main for every tag.
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
       github.actor_id == github.repository_owner_id &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
@@ -33,15 +35,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: target
-        name: Validate version and main history
+        name: Determine the next version and validate main history
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          INCREMENT: ${{ inputs.increment }}
           COMMIT: ${{ inputs.commit }}
         run: python3 -I .github/scripts/release.py --prepare-tag
 
   tag:
     needs: validate
+    if: github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: stable
