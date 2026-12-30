@@ -83,7 +83,8 @@ jobs:
     environment: stable
     # Keep the tested code out of the working tree. Fetch public data,
     # sign locally and push in separate steps with separate credentials.
-    permissions: {}
+    permissions:
+      contents: read
     env:
       TAG: ${{ needs.validate.outputs.tag }}
       SHA: ${{ needs.validate.outputs.sha }}
@@ -135,3 +136,18 @@ jobs:
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             push origin "refs/tags/$TAG:refs/tags/$TAG"
           echo "Created $TAG at $SHA. Follow Stable release for publication." >> "$GITHUB_STEP_SUMMARY"
+
+      # Report GitHub's verdict separately from local verification. Once
+      # the tag exists, never retry the push to change its badge.
+      - name: Report GitHub signature verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          object=$(git rev-parse "refs/tags/$TAG")
+          reason=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" \
+            --jq '.verification.reason') || reason=unavailable
+          echo "GitHub tag signature status: $reason" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$reason" != valid ]]; then
+            echo "::warning::GitHub has not confirmed the tag signature ($reason)."
+          fi
