@@ -63,8 +63,13 @@ class ReleaseTests(unittest.TestCase):
                  build(4) | {"tag_name": "v1.2.4-beta.4"},
                  build(3) | {"tag_name": "v1.2.4-dev.3"},
                  build(5) | {"tag_name": "v1.2.3"}]
-        self.assertEqual(release.obsolete(items, 2), ["v1.2.4-edge.9"])
-        self.assertEqual(len(release.obsolete(items, 0)), 3)
+        self.assertEqual(release.obsolete_edge_builds(items), ["v1.2.4-edge.9"])
+
+    def test_retention_across_stable_versions(self):
+        older = build(8) | {"tag_name": "v1.1.9-edge.8"}
+        items = [build(10), older, build(9)]
+        self.assertEqual(release.obsolete_edge_builds(items), ["v1.1.9-edge.8"])
+        self.assertEqual(release.obsolete_edge_builds([older, build(9)]), [])
 
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh", side_effect=["[]", "new"])
@@ -87,13 +92,22 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.gh")
     def test_first_stable_uses_full_history_even_with_edge_releases(self, gh, package):
         pages = json.dumps([[build(9)]])
-        gh.side_effect = [ref_object("abc"), pages, ref_object("abc"), "abc", "", ""]
+        gh.side_effect = [ref_object("abc"), pages, ref_object("abc"), "abc", ""]
         release.publish("refs/tags/v1.2.4", "abc", 12)
         package.assert_called_once_with("1.2.4")
-        self.assertEqual(gh.call_args_list[-2], call("release", "create", "v1.2.4",
-                         "integration.zip", "--verify-tag", "--title", "v1.2.4", "--notes",
-                         "**Full Changelog**: https://github.com/owner/repo/commits/v1.2.4"))
-        gh.assert_called_with("release", "delete", "v1.2.4-edge.9", "--yes", "--cleanup-tag")
+        gh.assert_called_with("release", "create", "v1.2.4", "integration.zip",
+                              "--verify-tag", "--title", "v1.2.4", "--notes",
+                              "**Full Changelog**: https://github.com/owner/repo/commits/v1.2.4")
+        self.assertFalse(any(c.args[:2] == ("release", "delete") for c in gh.call_args_list))
+
+    @patch("release.package", return_value="integration.zip")
+    @patch("release.gh")
+    def test_failed_edge_upload_preserves_builds(self, gh, package):
+        pages = json.dumps([[build(9), build(10), build(11)]])
+        gh.side_effect = [pages, "abc", RuntimeError("upload failed")]
+        with self.assertRaisesRegex(RuntimeError, "upload failed"):
+            release.publish("refs/heads/main", "abc", 12)
+        self.assertEqual(gh.call_args.args[:2], ("release", "create"))
 
     @patch("release.package", return_value="integration.zip")
     @patch("release.gh")
@@ -108,14 +122,16 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.gh")
     def test_stable_from_earlier_main_commit(self, gh, package):
         previous = build(1) | {"tag_name": "v1.2.3", "prerelease": False}
-        # A newer Edge release must never become the comparison baseline.
-        pages = json.dumps([[build(42) | {"body": None}], [previous]])
+        # A stable release from an older commit must preserve every Edge
+        # build and use the previous stable tag for its comparison.
+        pages = json.dumps([[build(42), build(41), build(40)], [previous]])
         gh.side_effect = [ref_object("old"), pages, ref_object("old"), "new", "ahead", ""]
         release.publish("refs/tags/v1.2.4", "old", 12)
         self.assertEqual(gh.call_args_list[-2], call(
             "api", "repos/{owner}/{repo}/compare/old...new", "--jq", ".status"))
         gh.assert_called_with("release", "create", "v1.2.4", "integration.zip",
                               "--verify-tag", "--generate-notes", "--notes-start-tag", "v1.2.3")
+        self.assertFalse(any(c.args[:2] == ("release", "delete") for c in gh.call_args_list))
 
     @patch("release.gh")
     def test_annotated_tag(self, gh):
