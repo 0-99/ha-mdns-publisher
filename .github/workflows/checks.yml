@@ -1,0 +1,87 @@
+name: Check integration
+# Both CI and the manual release gate use these read-only jobs. Always
+# test the caller's exact revision, even if main advances during a run.
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: mDNS Publisher tests (${{ matrix.channel }})
+    # Run every supported Zeroconf target even when another one fails.
+    # The required PR aggregate and both release paths depend on all three.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [minimum, stable, dev]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Pin actions to reviewed revisions and keep checkout credentials out
+      # of the working tree when running contributor code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Resolve the Python package from the corresponding upstream manifest.
+      - name: Install Zeroconf for Home Assistant ${{ matrix.channel }}
+        run: python .github/scripts/install_zeroconf.py ${{ matrix.channel }}
+      # Unit tests import the publisher directly. Compile the rest of the
+      # integration as well to catch syntax errors in the HA entry points.
+      - run: python -m compileall -q custom_components .github/scripts
+      - run: python -m unittest discover -s tests -v
+
+  # These actions run in separate read-only jobs. Neither can modify the
+  # checkout, credentials or archive used by the publication job.
+  marketplace:
+    name: Marketplace validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        with:
+          category: integration
+          comment: "false"
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
+
+  # Fail closed if a check was cancelled or skipped. No job in this
+  # workflow has access to the stable environment or its tag token.
+  gate:
+    name: Validate ${{ inputs.revision }}
+    needs: [test, marketplace, hassfest]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require all checks to pass
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          MARKETPLACE_RESULT: ${{ needs.marketplace.result }}
+          HASSFEST_RESULT: ${{ needs.hassfest.result }}
+        run: |
+          test "$TEST_RESULT" = success
+          test "$MARKETPLACE_RESULT" = success
+          test "$HASSFEST_RESULT" = success

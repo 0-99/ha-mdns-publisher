@@ -59,9 +59,20 @@ jobs:
           COMMIT: ${{ inputs.commit }}
         run: python3 -I .github/scripts/release.py --prepare-tag
 
-  tag:
+  # Validate the selected SHA before granting access to the tag token.
+  # The independent push workflow also verifies directly pushed tags.
+  checks:
     needs: validate
-    if: github.run_attempt == '1'
+    uses: ./.github/workflows/checks.yml
+    with:
+      revision: ${{ needs.validate.outputs.sha }}
+
+  tag:
+    # The push workflow checks this job name against the tag and commit.
+    # Only a job that passed the gate can start and create the tag.
+    name: Tag ${{ needs.validate.outputs.tag }} at ${{ needs.validate.outputs.sha }}
+    needs: [validate, checks]
+    if: success() && github.run_attempt == '1' && needs.checks.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: stable
@@ -77,8 +88,11 @@ jobs:
         run: |
           : "${GH_TOKEN:?Set STABLE_TAG_TOKEN in the stable environment}"
           # Attribute the tag to the owner without exposing a private email.
+          # Link the annotation to the validation run. This is a lookup
+          # hint only. The push workflow verifies the run through GitHub.
+          message=$(printf 'Release %s\n\nValidation-run: %s' "$TAG" "$GITHUB_RUN_ID")
           tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
-            -f "tag=$TAG" -f "message=Release $TAG" \
+            -f "tag=$TAG" -f "message=$message" \
             -f "object=$SHA" -f type=commit \
             -f "tagger[name]=$GITHUB_ACTOR" \
             -f "tagger[email]=$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
