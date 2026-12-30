@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 5
     environment: stable
     # No checkout or third-party code in the job with the owner's token.
-    # POST only creates refs. A duplicate cannot move an existing tag.
+    # Create the annotation first. Only the new ref triggers publication.
     permissions: {}
     steps:
       - name: Create the protected tag and trigger the Tests workflow
@@ -59,6 +59,15 @@ jobs:
           SHA: ${{ needs.validate.outputs.sha }}
         run: |
           : "${GH_TOKEN:?Set STABLE_TAG_TOKEN in the stable environment}"
+          # Attribute the tag to the owner without exposing a private email.
+          tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
+            -f "tag=$TAG" -f "message=Release $TAG" \
+            -f "object=$SHA" -f type=commit \
+            -f "tagger[name]=$GITHUB_ACTOR" \
+            -f "tagger[email]=$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
+            --jq .sha)
+          # Point at the annotation, not its commit. POST never moves a tag.
+          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=refs/tags/$TAG" -f "sha=$SHA" --jq .ref
+            -f "ref=refs/tags/$TAG" -f "sha=$tag_sha" --jq .ref
           echo "Created $TAG at $SHA. Follow Tests for publication." >> "$GITHUB_STEP_SUMMARY"

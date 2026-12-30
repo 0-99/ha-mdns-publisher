@@ -189,7 +189,8 @@ Start a fresh run for each tag. Reruns skip tag creation. Leave
 the commit field empty to use the tip of `main` when the run starts, or
 enter the full SHA of an earlier commit reachable from `main`.
 
-The workflow creates a new tag without moving existing tags. The owner
+The workflow creates an annotated tag with a message such as
+`Release v0.1.0`. Existing tags stay in place. The owner
 can also push the tag directly. Follow **Tests** for the test matrix,
 Marketplace validation, Hassfest and publication of the selected revision.
 The archive version omits the leading `v`.
