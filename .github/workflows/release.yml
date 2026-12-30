@@ -1,0 +1,53 @@
+name: Stable release
+# An annotated tag from stable.yml carries a validation run ID. Direct
+# pushes and older tags without verifiable results need the full suite.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.run.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: run
+        name: Verify the manual release gate for this exact tag and SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: python3 -I .github/scripts/verify_run.py
+
+  checks:
+    needs: verification
+    if: >-
+      always() && !cancelled() &&
+      needs.verification.outputs.verified != 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      revision: ${{ github.sha }}
+
+  # Reuse a successful manual gate only when verification actually passed.
+  # A failed or cancelled suite must never reach the publishing workflow.
+  publish:
+    needs: [verification, checks]
+    if: >-
+      !cancelled() &&
+      (needs.checks.result == 'success' ||
+       (needs.checks.result == 'skipped' && needs.verification.result == 'success' &&
+        needs.verification.outputs.verified == 'true'))
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish.yml

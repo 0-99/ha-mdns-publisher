@@ -1,0 +1,76 @@
+name: Publish integration
+# Both channels share source validation, packaging and one publication
+# queue. The original push event and SHA come from the calling workflow.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    if: >-
+      github.event_name == 'push' && !github.event.deleted &&
+      (github.ref == 'refs/heads/main' ||
+       (github.ref_type == 'tag' && github.event.created && !github.event.forced))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      eligible: ${{ steps.guard.outputs.eligible }}
+    steps:
+      - name: Require the repository owner for stable releases
+        if: github.ref_type == 'tag'
+        env:
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: |
+          test "$GITHUB_ACTOR_ID" = "$OWNER_ID"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER"
+      # Full history lets Git distinguish ancestors from unmerged branches.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Check the release commit against main
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+          elif [[ "$GITHUB_SHA" != "$(git rev-parse HEAD)" ]]; then
+            echo "A newer main commit superseded this Edge build."
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: source
+    if: needs.source.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-integration
+      queue: max
+    steps:
+      # Take the publisher from main. The tested revision supplies only
+      # the package contents and can be an earlier commit on that branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          path: policy
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: revision
+          persist-credentials: false
+      - name: Verify the checkout before exposing the release token
+        working-directory: revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Package and publish the tested revision
+        working-directory: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$GITHUB_WORKSPACE/policy/.github/scripts/release.py"

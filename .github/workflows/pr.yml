@@ -1,0 +1,28 @@
+name: Pull request
+# Test the proposed merge with read-only permissions, including fork PRs.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    with:
+      revision: ${{ github.sha }}
+
+  # Keep the exact check name required by the main branch ruleset.
+  # A skipped or cancelled suite must never satisfy that requirement.
+  pr_checks:
+    name: PR checks
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require all checks to pass
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: test "$RESULT" = success

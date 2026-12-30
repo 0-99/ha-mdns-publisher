@@ -1,19 +1,19 @@
 # Run from Actions on main. Leave the SHA blank to use main at dispatch.
 # To release an older revision, enter its full commit SHA from main history.
 # For a squash merge, use the resulting commit on main. The owner can also
-# push a stable tag directly. Both paths trigger the Tests workflow from
+# push a stable tag directly. Both paths trigger the stable release workflow from
 # the tagged revision, so review that workflow before tagging older commits.
 #
 # The first increment starts at 0.0.0. Choose minor for v0.1.0.
 # Later runs use the highest published stable version and ignore drafts
-# and prereleases. Follow Tests on the new tag for checks and publication.
+# and prereleases. Follow Stable release on the new tag for checks and publication.
 #
 # Maintainer setup
 # - Restrict the stable environment to the main branch only.
 # - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
 #   secret. Grant Contents read/write for this repository only and renew
 #   before expiry. Keep stable tag creation restricted to the owner.
-# - The owner token allows the tag push to trigger Tests. The default
+# - The owner token allows the tag push to trigger publication. The default
 #   GITHUB_TOKEN would suppress that push-triggered workflow.
 name: Create stable release
 on:
@@ -80,7 +80,7 @@ jobs:
     # Create the annotation first. Only the new ref triggers publication.
     permissions: {}
     steps:
-      - name: Create the protected tag and trigger the Tests workflow
+      - name: Create the protected tag and trigger the stable release workflow
         env:
           GH_TOKEN: ${{ secrets.STABLE_TAG_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
@@ -101,4 +101,4 @@ jobs:
           [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
             -f "ref=refs/tags/$TAG" -f "sha=$tag_sha" --jq .ref
-          echo "Created $TAG at $SHA. Follow Tests for publication." >> "$GITHUB_STEP_SUMMARY"
+          echo "Created $TAG at $SHA. Follow Stable release for publication." >> "$GITHUB_STEP_SUMMARY"
