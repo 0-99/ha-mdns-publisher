@@ -1,0 +1,61 @@
+name: Create stable release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version (for example 0.1.0 or v0.1.0)
+        required: true
+        type: string
+      commit:
+        description: Optional full commit SHA (leave blank for main HEAD at dispatch)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # A rerun also needs the owner's identity. Never load policy from a
+    # user-selected branch or from the historical release candidate.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.target.outputs.tag }}
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: target
+        name: Validate version and main history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 -I .github/scripts/release.py --prepare-tag
+
+  tag:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: stable
+    # No checkout or third-party code in the job with the owner's token.
+    # POST only creates refs. A duplicate cannot move an existing tag.
+    permissions: {}
+    steps:
+      - name: Create the protected tag and trigger the Tests workflow
+        env:
+          GH_TOKEN: ${{ secrets.STABLE_TAG_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          SHA: ${{ needs.validate.outputs.sha }}
+        run: |
+          : "${GH_TOKEN:?Set STABLE_TAG_TOKEN in the stable environment}"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG" -f "sha=$SHA" --jq .ref
+          echo "Created $TAG at $SHA. Follow Tests for publication." >> "$GITHUB_STEP_SUMMARY"

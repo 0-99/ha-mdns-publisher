@@ -178,14 +178,33 @@ manifest. The unit tests build real DNS-SD records and mock network calls.
 
 ## Releases
 
-The repository owner can push a new stable tag such as `v0.1.0` on any
-commit reachable from `main`. For a squash merge, tag the resulting commit
-on `main`. The workflow runs the test matrix, Marketplace validation and
-Hassfest on the selected revision. The publisher packages that revision
-even if `main` advances. The archive version omits the leading `v`.
+The repository owner can open **Actions → Create stable release → Run
+workflow** on `main`. Enter a version such as `0.1.0` or `v0.1.0`. Leave
+the commit field empty to use the tip of `main` when the run starts, or
+enter the full SHA of an earlier commit reachable from `main`.
+
+The workflow creates a new tag without moving existing tags. The owner
+can also push the tag directly. Follow **Tests** for the test matrix,
+Marketplace validation, Hassfest and publication of the selected revision.
+The archive version omits the leading `v`.
 
 GitHub uses the workflow at the tagged commit. Check the release rules in
 that revision before tagging an older commit.
+
+<details>
+<summary>Maintainer setup for the manual workflow</summary>
+
+1. Create a GitHub Actions environment named `stable`. Under **Deployment
+   branches and tags**, choose **Selected branches and tags** and allow
+   only the branch `main`.
+2. Create a fine-grained personal access token as the repository owner.
+   Select only this repository and grant **Contents: Read and write**.
+   Choose an expiration date and renew the token before it expires.
+3. Save it as the **environment secret** `STABLE_TAG_TOKEN` in `stable`.
+   Keep the owner-only protection on stable tags. The owner token lets
+   the tag push trigger the existing release workflow.
+
+</details>
 
 Edge builds use tags such as `v1.2.4-edge.42`. The final number identifies
 the workflow run. The release title and notes identify the source commit.
