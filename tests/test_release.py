@@ -4,6 +4,7 @@ from contextlib import chdir
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -143,3 +144,57 @@ class ReleaseTests(unittest.TestCase):
             gh.side_effect = [ref_object("abc"), json.dumps([[stable]])]
             with self.assertRaisesRegex(ValueError, "increase"):
                 release.publish("refs/tags/" + tag, "abc", 14)
+
+
+class ManualTagTests(unittest.TestCase):
+    @patch("release.release_history", return_value=([], "v0.0.9"))
+    def test_dispatch_snapshot_and_ancestry(self, history):
+        # Exercise real Git objects without modifying the project checkout.
+        with TemporaryDirectory() as work, chdir(work):
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                     "-c", "commit.gpgsign=false", *args], text=True
+                ).strip()
+
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "initial")
+            old = git("rev-parse", "HEAD")
+            git("commit", "-q", "--allow-empty", "-m", "dispatch")
+            head = git("rev-parse", "HEAD")
+            git("commit", "-q", "--allow-empty", "-m", "later")
+            later = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-b", "feature", old)
+            git("commit", "-q", "--allow-empty", "-m", "unmerged")
+            feature = git("rev-parse", "HEAD")
+
+            self.assertEqual(release.prepare_tag("minor", "", head), ("v0.1.0", head))
+            self.assertEqual(release.prepare_tag("minor", old, head), ("v0.1.0", old))
+            for sha in (later, feature):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    release.prepare_tag("minor", sha, head)
+            with self.assertRaisesRegex(ValueError, "Expected a commit"):
+                release.prepare_tag("minor", git("rev-parse", "HEAD^{tree}"), head)
+
+    def test_increments(self):
+        for increment, expected in (("major", "v2.0.0"), ("minor", "v1.10.0"),
+                                    ("patch", "v1.9.4")):
+            self.assertEqual(release.next_tag("v1.9.3", increment), expected)
+        self.assertEqual(release.next_tag(None, "minor"), "v0.1.0")
+
+    @patch("release.gh")
+    def test_stable_baseline(self, gh):
+        stable = build(1) | {"tag_name": "v1.10.0", "prerelease": False}
+        gh.return_value = json.dumps([[build(2), stable, stable | {"tag_name": "v1.9.9"}],
+                                      [stable | {"tag_name": "v2.0.0", "draft": True}]])
+        self.assertEqual(release.release_history()[1], "v1.10.0")
+        gh.return_value = json.dumps([[build(1)]])
+        self.assertIsNone(release.release_history()[1])
+
+    def test_reject_invalid_inputs(self):
+        for increment in ("", "0.1.0", "edge", "minor\nsha=x"):
+            with self.assertRaisesRegex(ValueError, "major, minor or patch"):
+                release.next_tag(None, increment)
+        for sha in ("main", "HEAD~1", "abc", "a" * 40 + "\ntag=x"):
+            with self.assertRaisesRegex(ValueError, "full commit SHA"):
+                release.prepare_tag("patch", sha, "a" * 40)

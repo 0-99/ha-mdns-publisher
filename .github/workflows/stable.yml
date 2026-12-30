@@ -1,0 +1,90 @@
+# Run from Actions on main. Leave the SHA blank to use main at dispatch.
+# To release an older revision, enter its full commit SHA from main history.
+# For a squash merge, use the resulting commit on main. The owner can also
+# push a stable tag directly. Both paths trigger the Tests workflow from
+# the tagged revision, so review that workflow before tagging older commits.
+#
+# The first increment starts at 0.0.0. Choose minor for v0.1.0.
+# Later runs use the highest published stable version and ignore drafts
+# and prereleases. Follow Tests on the new tag for checks and publication.
+#
+# Maintainer setup
+# - Restrict the stable environment to the main branch only.
+# - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
+#   secret. Grant Contents read/write for this repository only and renew
+#   before expiry. Keep stable tag creation restricted to the owner.
+# - The owner token allows the tag push to trigger Tests. The default
+#   GITHUB_TOKEN would suppress that push-triggered workflow.
+name: Create stable release
+on:
+  workflow_dispatch:
+    inputs:
+      increment:
+        description: Version component to increment
+        required: true
+        type: choice
+        default: patch
+        options: [patch, minor, major]
+      commit:
+        description: Optional full commit SHA (leave blank for main HEAD at dispatch)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # A rerun could increment the version again after publication.
+    # Require a fresh dispatch from the owner on main for every tag.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.target.outputs.tag }}
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: target
+        name: Determine the next version and validate main history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INCREMENT: ${{ inputs.increment }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 -I .github/scripts/release.py --prepare-tag
+
+  tag:
+    needs: validate
+    if: github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: stable
+    # No checkout or third-party code in the job with the owner's token.
+    # Create the annotation first. Only the new ref triggers publication.
+    permissions: {}
+    steps:
+      - name: Create the protected tag and trigger the Tests workflow
+        env:
+          GH_TOKEN: ${{ secrets.STABLE_TAG_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          SHA: ${{ needs.validate.outputs.sha }}
+        run: |
+          : "${GH_TOKEN:?Set STABLE_TAG_TOKEN in the stable environment}"
+          # Attribute the tag to the owner without exposing a private email.
+          tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
+            -f "tag=$TAG" -f "message=Release $TAG" \
+            -f "object=$SHA" -f type=commit \
+            -f "tagger[name]=$GITHUB_ACTOR" \
+            -f "tagger[email]=$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
+            --jq .sha)
+          # Point at the annotation, not its commit. POST never moves a tag.
+          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG" -f "sha=$tag_sha" --jq .ref
+          echo "Created $TAG at $SHA. Follow Tests for publication." >> "$GITHUB_STEP_SUMMARY"

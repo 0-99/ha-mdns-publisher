@@ -82,7 +82,9 @@ jobs:
           test "$MARKETPLACE_RESULT" = success
           test "$HASSFEST_RESULT" = success
 
-  # Only main pushes wait for more merges. Stable tags take the direct path.
+  # Edge builds wait ten minutes for further merges to main. A newer push
+  # replaces the pending build. Stable tags skip the delay. Both channels
+  # require the test matrix, Marketplace validation and Hassfest to pass.
   wait_for_edge:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: pr_checks

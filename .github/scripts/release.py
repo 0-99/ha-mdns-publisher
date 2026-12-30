@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 STABLE = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
@@ -42,11 +43,22 @@ def stable_key(tag):
     return tuple(map(int, STABLE.fullmatch(tag).groups()))
 
 
+def next_tag(previous, increment):
+    """Start at zero and reset all components below the chosen one."""
+    major, minor, patch = stable_key(previous or "v0.0.0")
+    if increment == "major":
+        return f"v{major + 1}.0.0"
+    if increment == "minor":
+        return f"v{major}.{minor + 1}.0"
+    if increment == "patch":
+        return f"v{major}.{minor}.{patch + 1}"
+    raise ValueError("Expected major, minor or patch")
+
+
 def edge_tag(previous, number):
     # A development build of the next patch sorts above the current stable release and
     # below any subsequent stable release, including a minor or major bump.
-    major, minor, patch = stable_key(previous or "v0.0.0")
-    return f"v{major}.{minor}.{patch + 1}-edge.{number}"
+    return f"{next_tag(previous, 'patch')}-edge.{number}"
 
 
 def obsolete(releases, keep):
@@ -89,6 +101,32 @@ def eligible_revision(sha, *, edge):
     return True
 
 
+def release_history():
+    """Use the same stable version baseline before tagging and publishing."""
+    pages = json.loads(gh("api", "--paginate", "--slurp", "repos/{owner}/{repo}/releases?per_page=100"))
+    releases = [item for page in pages for item in page]
+    stable = [item["tag_name"] for item in releases if not item["draft"]
+              and not item["prerelease"] and STABLE.fullmatch(item["tag_name"])]
+    previous = max(stable, key=stable_key, default=None)
+    return releases, previous
+
+
+def prepare_tag(increment, commit, head):
+    """Pin the request to main at dispatch, even if another PR merges."""
+    sha = (commit or head).lower()
+    if not re.fullmatch(r"[a-f0-9]{40}", sha):
+        raise ValueError("Provide a full commit SHA or leave the field blank")
+
+    # Require the object itself to be a commit. An annotated tag object
+    # would otherwise be peeled implicitly by merge-base.
+    kind = subprocess.check_output(["git", "cat-file", "-t", sha], text=True)
+    if kind.strip() != "commit":
+        raise ValueError("Expected a commit")
+    subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], check=True)
+    _, previous = release_history()
+    return next_tag(previous, increment), sha
+
+
 def publish(ref, sha, number):
     edge = ref == "refs/heads/main"
     tag = ref.removeprefix("refs/tags/")
@@ -99,11 +137,7 @@ def publish(ref, sha, number):
     if not edge and tag_commit(tag) != sha:
         raise ValueError("Release tag no longer points to the tested revision")
 
-    pages = json.loads(gh("api", "--paginate", "--slurp", "repos/{owner}/{repo}/releases?per_page=100"))
-    releases = [item for page in pages for item in page]
-    stable = [item["tag_name"] for item in releases if not item["draft"]
-              and not item["prerelease"] and STABLE.fullmatch(item["tag_name"])]
-    previous = max(stable, key=stable_key, default=None)
+    releases, previous = release_history()
     if edge:
         # A stable release during the delay already covers this commit.
         if previous and tag_commit(previous) == sha:
@@ -134,4 +168,9 @@ def publish(ref, sha, number):
 
 
 if __name__ == "__main__":
-    publish(os.environ["GITHUB_REF"], os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]))
+    if sys.argv[1:] == ["--prepare-tag"]:
+        tag, sha = prepare_tag(os.environ["INCREMENT"], os.environ["COMMIT"], os.environ["GITHUB_SHA"])
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"tag={tag}", f"sha={sha}", sep="\n", file=output)
+    elif len(sys.argv) == 1:
+        publish(os.environ["GITHUB_REF"], os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]))
