@@ -1,3 +1,15 @@
+# Run from Actions on main. Leave the SHA blank to use main at dispatch.
+# The first increment starts at 0.0.0. Choose minor for v0.1.0.
+# Later runs use the highest published stable version and ignore drafts
+# and prereleases. Follow Tests on the new tag for checks and publication.
+#
+# Maintainer setup
+# - Restrict the stable environment to the main branch only.
+# - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
+#   secret. Grant Contents read/write for this repository only and renew
+#   before expiry. Keep stable tag creation restricted to the owner.
+# - The owner token allows the tag push to trigger Tests. The default
+#   GITHUB_TOKEN would suppress that push-triggered workflow.
 name: Create stable release
 on:
   workflow_dispatch:
