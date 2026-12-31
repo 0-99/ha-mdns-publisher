@@ -34,6 +34,7 @@ publish:
       required: false
       selector:
         select:
+          translation_key: target
           options:
           - local
           - ip
@@ -65,6 +66,7 @@ publish:
       required: false
       selector:
         select:
+          translation_key: condition
           options:
           - always
           - state
@@ -101,6 +103,7 @@ publish:
       required: false
       selector:
         select:
+          translation_key: on_expiry
           options:
           - disable
           - delete

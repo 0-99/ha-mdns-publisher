@@ -16,64 +16,84 @@
       "description": "Neue Ankündigung erstellen.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "Feste ID für Automationen aus a–z, Ziffern, Unterstrichen oder Bindestrichen. Sie lässt sich später nicht ändern."
         },
         "name": {
-          "name": "Instanzname"
+          "name": "Instanzname",
+          "description": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte."
         },
         "type": {
-          "name": "Diensttyp"
+          "name": "Diensttyp",
+          "description": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local."
         },
         "port": {
-          "name": "Port"
+          "name": "Port",
+          "description": "Port, auf dem der Dienst bereits erreichbar ist, zum Beispiel 443 für HTTPS."
         },
         "enabled": {
-          "name": "Aktiviert"
+          "name": "Aktiviert",
+          "description": "Ausschalten zieht die Ankündigung zurück und behält die Einstellungen."
         },
         "persistent": {
-          "name": "Über Neustarts hinweg speichern"
+          "name": "Über Neustarts hinweg speichern",
+          "description": "Ausschalten entfernt diesen Dienst beim Neuladen oder Neustart."
         },
         "target": {
-          "name": "Adressquelle"
+          "name": "Adressquelle",
+          "description": "Gib auch die zur Auswahl gehörenden Felder an."
         },
         "address": {
-          "name": "IP-Adressen (IPv4 und IPv6)"
+          "name": "IP-Adressen (IPv4 und IPv6)",
+          "description": "Eine IPv4- oder IPv6-Adresse pro Zeile. Die neue Liste ersetzt alle bisherigen Adressen."
         },
         "hostname": {
-          "name": "DNS-Hostname"
+          "name": "DNS-Hostname",
+          "description": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende."
         },
         "auto_refresh": {
-          "name": "DNS automatisch aktualisieren"
+          "name": "DNS automatisch aktualisieren",
+          "description": "DNS-Antwort gemäß TTL und Integrationseinstellungen erneuern. Andernfalls die Aktion zum Aktualisieren verwenden."
         },
         "address_entity": {
-          "name": "Adressentität"
+          "name": "Adressentität",
+          "description": "Liest eine IP-Adresse oder mehrere durch Kommas getrennte Adressen aus dieser Entität."
         },
         "attribute": {
-          "name": "Adressattribut (sonst Zustand)"
+          "name": "Adressattribut (sonst Zustand)",
+          "description": "Optionales Attribut mit Text oder Adressliste. Leer lassen, um den Zustand zu verwenden."
         },
         "condition": {
-          "name": "Bedingung"
+          "name": "Bedingung",
+          "description": "Gib auch die zur Auswahl gehörenden Felder an."
         },
         "condition_entity": {
-          "name": "Entität für Bedingung"
+          "name": "Entität für Bedingung",
+          "description": "Nur veröffentlichen, wenn diese Entität den erforderlichen Zustand hat."
         },
         "condition_state": {
-          "name": "Erforderlicher Zustand"
+          "name": "Erforderlicher Zustand",
+          "description": "Internen Zustand exakt eingeben, zum Beispiel on oder off."
         },
         "condition_template": {
-          "name": "Wahrheitswert-Vorlage"
+          "name": "Wahrheitswert-Vorlage",
+          "description": "Home-Assistant-Vorlage, die für die Veröffentlichung true ergeben muss."
         },
         "properties": {
-          "name": "Statische TXT-Werte"
+          "name": "Statische TXT-Werte",
+          "description": "Öffentliche TXT-Schlüssel und Werte. Zahlen in Anführungszeichen setzen. Jeden Schlüssel nur einmal angeben."
         },
         "templates": {
-          "name": "TXT-Vorlagen"
+          "name": "TXT-Vorlagen",
+          "description": "Eine Vorlage pro TXT-Schlüssel. Das Ergebnis ist im Netzwerk sichtbar."
         },
         "duration": {
-          "name": "Dauer in Sekunden (0 für unbegrenzt)"
+          "name": "Dauer in Sekunden (0 für unbegrenzt)",
+          "description": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt."
         },
         "on_expiry": {
-          "name": "Bei Ablauf"
+          "name": "Bei Ablauf",
+          "description": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft."
         }
       }
     },
@@ -82,61 +102,80 @@
       "description": "Ausgewählte Einstellungen ändern und TXT-Schlüssel ergänzen oder ersetzen.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "ID des vorhandenen Dienstes. Die Aktion zum Auflisten zeigt alle IDs."
         },
         "name": {
-          "name": "Instanzname"
+          "name": "Instanzname",
+          "description": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte."
         },
         "type": {
-          "name": "Diensttyp"
+          "name": "Diensttyp",
+          "description": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local."
         },
         "port": {
-          "name": "Port"
+          "name": "Port",
+          "description": "Port, auf dem der Dienst bereits erreichbar ist, zum Beispiel 443 für HTTPS."
         },
         "enabled": {
-          "name": "Aktiviert"
+          "name": "Aktiviert",
+          "description": "Ausschalten zieht die Ankündigung zurück und behält die Einstellungen."
         },
         "target": {
-          "name": "Adressquelle"
+          "name": "Adressquelle",
+          "description": "Gib auch die zur Auswahl gehörenden Felder an."
         },
         "address": {
-          "name": "IP-Adressen (IPv4 und IPv6)"
+          "name": "IP-Adressen (IPv4 und IPv6)",
+          "description": "Eine IPv4- oder IPv6-Adresse pro Zeile. Die neue Liste ersetzt alle bisherigen Adressen."
         },
         "hostname": {
-          "name": "DNS-Hostname"
+          "name": "DNS-Hostname",
+          "description": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende."
         },
         "auto_refresh": {
-          "name": "DNS automatisch aktualisieren"
+          "name": "DNS automatisch aktualisieren",
+          "description": "DNS-Antwort gemäß TTL und Integrationseinstellungen erneuern. Andernfalls die Aktion zum Aktualisieren verwenden."
         },
         "address_entity": {
-          "name": "Adressentität"
+          "name": "Adressentität",
+          "description": "Liest eine IP-Adresse oder mehrere durch Kommas getrennte Adressen aus dieser Entität."
         },
         "attribute": {
-          "name": "Adressattribut (sonst Zustand)"
+          "name": "Adressattribut (sonst Zustand)",
+          "description": "Optionales Attribut mit Text oder Adressliste. Leer lassen, um den Zustand zu verwenden."
         },
         "condition": {
-          "name": "Bedingung"
+          "name": "Bedingung",
+          "description": "Gib auch die zur Auswahl gehörenden Felder an."
         },
         "condition_entity": {
-          "name": "Entität für Bedingung"
+          "name": "Entität für Bedingung",
+          "description": "Nur veröffentlichen, wenn diese Entität den erforderlichen Zustand hat."
         },
         "condition_state": {
-          "name": "Erforderlicher Zustand"
+          "name": "Erforderlicher Zustand",
+          "description": "Internen Zustand exakt eingeben, zum Beispiel on oder off."
         },
         "condition_template": {
-          "name": "Wahrheitswert-Vorlage"
+          "name": "Wahrheitswert-Vorlage",
+          "description": "Home-Assistant-Vorlage, die für die Veröffentlichung true ergeben muss."
         },
         "properties": {
-          "name": "Statische TXT-Werte"
+          "name": "Statische TXT-Werte",
+          "description": "Öffentliche TXT-Schlüssel und Werte. Zahlen in Anführungszeichen setzen. Jeden Schlüssel nur einmal angeben."
         },
         "templates": {
-          "name": "TXT-Vorlagen"
+          "name": "TXT-Vorlagen",
+          "description": "Eine Vorlage pro TXT-Schlüssel. Das Ergebnis ist im Netzwerk sichtbar."
         },
         "duration": {
-          "name": "Dauer in Sekunden (0 für unbegrenzt)"
+          "name": "Dauer in Sekunden (0 für unbegrenzt)",
+          "description": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt."
         },
         "on_expiry": {
-          "name": "Bei Ablauf"
+          "name": "Bei Ablauf",
+          "description": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft."
         }
       }
     },
@@ -145,7 +184,8 @@
       "description": "Ankündigung zurückziehen und Dienst löschen.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "ID des vorhandenen Dienstes. Die Aktion zum Auflisten zeigt alle IDs."
         }
       }
     },
@@ -154,7 +194,8 @@
       "description": "Veröffentlichung bei erfüllter Bedingung aktivieren.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "ID des vorhandenen Dienstes. Die Aktion zum Auflisten zeigt alle IDs."
         }
       }
     },
@@ -163,7 +204,8 @@
       "description": "Ankündigung zurückziehen und Definition behalten.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "ID des vorhandenen Dienstes. Die Aktion zum Auflisten zeigt alle IDs."
         }
       }
     },
@@ -172,7 +214,8 @@
       "description": "Bedingungen, Vorlagen und DNS sofort erneut prüfen.",
       "fields": {
         "id": {
-          "name": "Dienst-ID"
+          "name": "Dienst-ID",
+          "description": "ID des vorhandenen Dienstes. Die Aktion zum Auflisten zeigt alle IDs."
         }
       }
     },
@@ -203,8 +246,8 @@
       },
       "step": {
         "basics": {
-          "title": "Dienst",
-          "description": "Wähle eine eindeutige ID aus a–z, 0–9, _ oder -. Mit local verwendest du den Home-Assistant-Host.",
+          "title": "Dienst · Schritt 1 von 2",
+          "description": "Im nächsten Schritt folgen Adresse, Bedingungen und TXT-Werte. Hier wird noch nichts gespeichert.",
           "data": {
             "id": "Dienst-ID",
             "name": "Instanzname",
@@ -213,10 +256,19 @@
             "target": "Adressquelle",
             "condition": "Bedingung",
             "enabled": "Aktiviert"
+          },
+          "data_description": {
+            "id": "Feste ID für Automationen aus a–z, Ziffern, Unterstrichen oder Bindestrichen. Sie lässt sich später nicht ändern.",
+            "name": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte.",
+            "type": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local.",
+            "port": "Port, auf dem der Dienst bereits erreichbar ist, zum Beispiel 443 für HTTPS.",
+            "target": "Wähle die Quelle der IP-Adressen. Die Details folgen im nächsten Schritt.",
+            "condition": "Wann soll der Dienst sichtbar sein? Entität oder Vorlage legst du im nächsten Schritt fest.",
+            "enabled": "Ausschalten zieht die Ankündigung zurück und behält die Einstellungen."
           }
         },
         "details": {
-          "title": "Veröffentlichung",
+          "title": "Veröffentlichung · Schritt 2 von 2",
           "description": "Gib TXT-Werte und Vorlagen als getrennte Schlüssel-Wert-Paare ein. Veröffentliche keine Geheimnisse.",
           "data": {
             "address": "IP-Adressen (IPv4 und IPv6)",
@@ -230,13 +282,40 @@
             "properties": "Statische TXT-Werte",
             "templates": "TXT-Vorlagen",
             "duration": "Dauer in Sekunden (0 für unbegrenzt)",
-            "on_expiry": "Bei Ablauf"
+            "on_expiry": "Bei Ablauf",
+            "web_path": "Pfad"
+          },
+          "data_description": {
+            "address": "Eine IPv4- oder IPv6-Adresse pro Zeile. Die neue Liste ersetzt alle bisherigen Adressen.",
+            "hostname": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende.",
+            "auto_refresh": "DNS-Antwort gemäß TTL und Integrationseinstellungen erneuern. Andernfalls die Aktion zum Aktualisieren verwenden.",
+            "address_entity": "Liest eine IP-Adresse oder mehrere durch Kommas getrennte Adressen aus dieser Entität.",
+            "attribute": "Optionales Attribut mit Text oder Adressliste. Leer lassen, um den Zustand zu verwenden.",
+            "condition_entity": "Nur veröffentlichen, wenn diese Entität den erforderlichen Zustand hat.",
+            "condition_state": "Internen Zustand exakt eingeben, zum Beispiel on oder off.",
+            "condition_template": "Home-Assistant-Vorlage, die für die Veröffentlichung true ergeben muss.",
+            "properties": "Öffentliche TXT-Schlüssel und Werte. Zahlen in Anführungszeichen setzen. Jeden Schlüssel nur einmal angeben.",
+            "templates": "Eine Vorlage pro TXT-Schlüssel. Das Ergebnis ist im Netzwerk sichtbar.",
+            "duration": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt.",
+            "on_expiry": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft.",
+            "web_path": "Optionaler TXT-Schlüssel path, zum Beispiel /docs/. Leer lassen, wenn path in den TXT-Werten oder Vorlagen steht."
+          }
+        },
+        "confirm_dns": {
+          "title": "DNS-Suchdomänen prüfen",
+          "description": "**Achtung!** Ohne Schlusspunkt kann der Resolver eine Suchdomäne anhängen. So kann aus „printer“ beispielsweise „printer.office.example.“ werden und ein anderes Gerät antworten. Bestätige den Namen unverändert, um das zuzulassen, oder ergänze für eine exakte Abfrage einen Punkt am Ende.",
+          "data": {
+            "hostname": "DNS-Hostname"
+          },
+          "data_description": {
+            "hostname": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende."
           }
         }
       },
       "error": {
         "duplicate": "ID bereits vergeben.",
-        "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein."
+        "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein.",
+        "duplicate_path": "Gib path nur einmal an, im Feld Pfad, in den statischen TXT-Werten oder in den TXT-Vorlagen."
       },
       "abort": {
         "changed": "Dienst wurde geändert. Bitte erneut beginnen.",
@@ -254,6 +333,29 @@
           "waiting": "Wartet",
           "error": "Fehler"
         }
+      }
+    }
+  },
+  "selector": {
+    "target": {
+      "options": {
+        "local": "Home-Assistant-Host",
+        "ip": "Manuelle IP-Adressen",
+        "entity": "Adressen aus einer Entität",
+        "dns": "DNS-Hostname"
+      }
+    },
+    "condition": {
+      "options": {
+        "always": "Immer veröffentlichen",
+        "state": "Zustand einer Entität",
+        "template": "Vorlage"
+      }
+    },
+    "on_expiry": {
+      "options": {
+        "disable": "Deaktivieren",
+        "delete": "Löschen"
       }
     }
   }

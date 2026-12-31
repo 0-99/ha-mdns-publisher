@@ -152,12 +152,33 @@ class TestDNS(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.cache.delay(Answer([], None, 0)), 180)
         self.assertEqual(self.cache.delay(Answer(["192.0.2.1"], None, 0)), 120)
 
+    async def test_search_domains(self):
+        resolver = AsyncMock()
+        resolver.getaddrinfo.return_value = SimpleNamespace(
+            nodes=[
+                SimpleNamespace(addr=(ip, 0), ttl=86400)
+                for ip in (b"192.0.2.1", b"2001:db8::1")
+            ],
+            cnames=[SimpleNamespace(ttl=7200)],
+        )
+        self.assertEqual(
+            await lookup(resolver, "printer"), (["192.0.2.1", "2001:db8::1"], 7200)
+        )
+        resolver.getaddrinfo.assert_awaited_once_with("printer")
+        resolver.query_dns.assert_not_called()
+        for name in ("printer.test", "printer.test."):
+            record = definition({**BASE, "target": "dns", "hostname": name.upper()})
+            self.assertEqual(record["hostname"], name)
+
     async def test_families(self):
         resolver = Mock(spec=["query"])
         resolver.query = AsyncMock(
             side_effect=[[SimpleNamespace(host="192.0.2.1", ttl=60)], OSError()]
         )
-        self.assertEqual(await lookup(resolver, "nas.test"), (["192.0.2.1"], 60))
+        self.assertEqual(await lookup(resolver, "nas.test."), (["192.0.2.1"], 60))
+        self.assertEqual(
+            {call.args[0] for call in resolver.query.await_args_list}, {"nas.test."}
+        )
         new = AsyncMock()
         new.query_dns.side_effect = [
             SimpleNamespace(
@@ -166,7 +187,7 @@ class TestDNS(unittest.IsolatedAsyncioTestCase):
             for ip, ttl in [("192.0.2.2", 3600), ("2001:db8::1", 1800)]
         ]
         self.assertEqual(
-            await lookup(new, "nas.test"), (["192.0.2.2", "2001:db8::1"], 1800)
+            await lookup(new, "nas.test."), (["192.0.2.2", "2001:db8::1"], 1800)
         )
 
     async def test_sharing_manual_and_cleanup(self):
@@ -190,8 +211,8 @@ class TestDNS(unittest.IsolatedAsyncioTestCase):
                 await self.cache.resolve(record, False)
             self.cache.reconcile(records, status)
             query.assert_awaited_once()
-            self.assertEqual(list(self.cache.timers), ["nas.test"])
-            timer = self.cache.timers["nas.test"]
+            self.assertEqual(list(self.cache.timers), ["nas.test."])
+            timer = self.cache.timers["nas.test."]
             await self.cache.resolve(records["a"], True)
             self.notify.assert_called_once_with("b")
             self.assertTrue(timer.cancelled())

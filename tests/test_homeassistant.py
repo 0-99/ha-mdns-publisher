@@ -227,3 +227,62 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         self.hass.states.async_set("input_boolean.test", "on")
         await self.hass.async_block_till_done()
         self.assertIn("demo", self.pub.active)
+
+    async def test_dns_confirmation_and_web_path(self):
+        for name, confirmed in (
+            ("app.example.", None),
+            ("app.example", "app.example."),
+            ("printer", "printer"),
+        ):
+            with self.subTest(name=name):
+                flow = ServiceFlow()
+                flow.hass = self.hass
+                flow.handler = (self.entry.entry_id, "service")
+                flow.context = {"source": "user"}
+                result = await flow.async_step_user()
+                result = await flow.async_step_basics(
+                    result["data_schema"](
+                        {
+                            "id": "app",
+                            "name": "App",
+                            "port": 443,
+                            "type": "_https._tcp.local.",
+                            "target": "dns",
+                        }
+                    )
+                )
+                details = result["data_schema"](
+                    {
+                        "hostname": name,
+                        "web_path": "/docs/",
+                        "properties": {"version": "1"},
+                    }
+                )
+                result = await flow.async_step_details(details)
+                if confirmed:
+                    self.assertEqual(result["step_id"], "confirm_dns")
+                    self.assertEqual(result["data_schema"]({})["hostname"], name)
+                    result = await flow.async_step_confirm_dns({"hostname": confirmed})
+                self.assertEqual(result["data"]["hostname"], confirmed or name)
+                self.assertEqual(
+                    result["data"]["properties"], {"path": "/docs/", "version": "1"}
+                )
+
+    async def test_path_collisions_and_templates(self):
+        flow = ServiceFlow()
+        flow.hass = self.hass
+        flow.handler = (self.entry.entry_id, "service")
+        flow.context = {"source": "user"}
+        result = await flow.async_step_user()
+        result = await flow.async_step_basics(
+            result["data_schema"]({"id": "app", "name": "App", "port": 80})
+        )
+        for field in ("properties", "templates"):
+            result = await flow.async_step_details(
+                result["data_schema"]({"web_path": "/docs/", field: {"PATH": "/"}})
+            )
+            self.assertIn("duplicate_path", result["errors"].values())
+        result = await flow.async_step_details(
+            result["data_schema"]({"templates": {"path": "{{ '/docs/' }}"}})
+        )
+        self.assertIn("path", result["data"]["templates"])

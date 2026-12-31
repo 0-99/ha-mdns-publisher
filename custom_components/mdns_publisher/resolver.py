@@ -21,6 +21,27 @@ async def lookup(resolver, hostname):
         result = await resolver.query(hostname, kind)
         return [(item.host, item.ttl) for item in result]
 
+    if not hostname.endswith("."):
+        # Resolve both families together so search candidates cannot be
+        # combined into a single service from two different hostnames.
+        try:
+            result = await resolver.getaddrinfo(hostname)
+        except Exception as err:
+            # aiodns is provided by HA. Keep the network-free unit tests
+            # independent of it while propagating unexpected programming errors.
+            from aiodns.error import DNSError
+
+            if not isinstance(err, DNSError):
+                raise
+            return [], None
+        ips = {node.addr[0].decode("ascii") for node in result.nodes}
+        ttls = [
+            item.ttl
+            for item in (*result.nodes, *result.cnames)
+            if isinstance(item.ttl, int) and item.ttl >= 0
+        ]
+        return sorted(ips), min(ttls, default=None)
+
     # Many local hosts have only one family. A missing AAAA must not
     # discard a successful A answer, or vice versa.
     answers = await asyncio.gather(query("A"), query("AAAA"), return_exceptions=True)

@@ -126,7 +126,8 @@ def definition(data, previous=None, *, replace=False):
             or name.split(".")[-1].isdigit()
         ):
             raise ValueError("Invalid DNS name")
-        record["hostname"] = name
+        # The root dot determines resolver behavior and is part of the cache key.
+        record["hostname"] = record["hostname"].lower()
     elif target == "entity":
         if not record.get("address_entity"):
             raise ValueError("Missing address entity")

@@ -74,6 +74,19 @@ Use the integration form to preserve the template source. Automation actions
 normally render Jinja before passing data to the integration. A missing
 address or invalid rendered value withdraws the announcement.
 
+**DNS names and search domains**
+
+Use a final dot, as in `printer.example.`, to query only that exact DNS name.
+Without the dot, the resolver may try configured search domains. For example,
+`printer` could resolve to `printer.office.example.` and point to a different
+device on another network. Review saved DNS targets when upgrading from Edge
+builds that stripped the final dot. Actions follow the same rules without
+an interactive confirmation.
+
+For HTTP and HTTPS the optional Path field stores the TXT key `path`.
+You can also leave it blank and supply `path` in the static or templated
+TXT map. Define each key only once. Other TXT keys remain available.
+
 For DNS targets, automatic refresh uses the shortest returned TTL with
 a default minimum of 15 minutes and no upper limit. The defaults for an
 unknown TTL and a failed lookup are 30 and 15 minutes respectively.
@@ -117,7 +130,7 @@ data:
   type: _https._tcp.local.
   port: 443
   target: dns
-  hostname: preview.home.arpa
+  hostname: preview.example.
   condition: state
   condition_entity: input_boolean.preview
   condition_state: "on"

@@ -16,64 +16,84 @@
       "description": "Create a new advertisement.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "Stable automation ID using a–z, digits, underscores or hyphens. You cannot change it later."
         },
         "name": {
-          "name": "Instance name"
+          "name": "Instance name",
+          "description": "Name shown to devices on your network. Use a unique name without dots for this type."
         },
         "type": {
-          "name": "Service type"
+          "name": "Service type",
+          "description": "Include the protocol and final dot, for example _https._tcp.local."
         },
         "port": {
-          "name": "Port"
+          "name": "Port",
+          "description": "Port the service already listens on, for example 443 for HTTPS."
         },
         "enabled": {
-          "name": "Enabled"
+          "name": "Enabled",
+          "description": "Turn off to withdraw the service and keep its settings."
         },
         "persistent": {
-          "name": "Save across restarts"
+          "name": "Save across restarts",
+          "description": "Turn off to discard this service on reload or restart."
         },
         "target": {
-          "name": "Address source"
+          "name": "Address source",
+          "description": "Also supply the fields for this selection."
         },
         "address": {
-          "name": "IP addresses (IPv4 and IPv6)"
+          "name": "IP addresses (IPv4 and IPv6)",
+          "description": "Enter one IPv4 or IPv6 address per row. A new list replaces all previous addresses."
         },
         "hostname": {
-          "name": "DNS hostname"
+          "name": "DNS hostname",
+          "description": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup."
         },
         "auto_refresh": {
-          "name": "Refresh DNS automatically"
+          "name": "Refresh DNS automatically",
+          "description": "Refresh according to DNS TTL and the integration settings. Otherwise use the refresh action."
         },
         "address_entity": {
-          "name": "Address entity"
+          "name": "Address entity",
+          "description": "Read a single IP or comma-separated addresses from this entity."
         },
         "attribute": {
-          "name": "Address attribute (defaults to state)"
+          "name": "Address attribute (defaults to state)",
+          "description": "Optional attribute containing text or a list of addresses. Leave blank to use the state."
         },
         "condition": {
-          "name": "Publish when"
+          "name": "Publish when",
+          "description": "Also supply the fields for this selection."
         },
         "condition_entity": {
-          "name": "Condition entity"
+          "name": "Condition entity",
+          "description": "Advertise only while this entity has the required state."
         },
         "condition_state": {
-          "name": "Required state"
+          "name": "Required state",
+          "description": "Enter the exact internal state, for example on or off."
         },
         "condition_template": {
-          "name": "Boolean template"
+          "name": "Boolean template",
+          "description": "A Home Assistant template that renders true to advertise the service."
         },
         "properties": {
-          "name": "Static TXT values"
+          "name": "Static TXT values",
+          "description": "Public TXT key-value pairs. Quote numbers as strings. Each key must appear only once."
         },
         "templates": {
-          "name": "TXT templates"
+          "name": "TXT templates",
+          "description": "One template per TXT key. The result is public on the network."
         },
         "duration": {
-          "name": "Duration in seconds (0 for unlimited)"
+          "name": "Duration in seconds (0 for unlimited)",
+          "description": "Time from activation, including time spent waiting. Zero means no deadline."
         },
         "on_expiry": {
-          "name": "When time expires"
+          "name": "When time expires",
+          "description": "Disable keeps the settings. Delete permanently removes the service."
         }
       }
     },
@@ -82,61 +102,80 @@
       "description": "Change selected settings and merge TXT keys.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "ID of the existing service. Use the list action to find it."
         },
         "name": {
-          "name": "Instance name"
+          "name": "Instance name",
+          "description": "Name shown to devices on your network. Use a unique name without dots for this type."
         },
         "type": {
-          "name": "Service type"
+          "name": "Service type",
+          "description": "Include the protocol and final dot, for example _https._tcp.local."
         },
         "port": {
-          "name": "Port"
+          "name": "Port",
+          "description": "Port the service already listens on, for example 443 for HTTPS."
         },
         "enabled": {
-          "name": "Enabled"
+          "name": "Enabled",
+          "description": "Turn off to withdraw the service and keep its settings."
         },
         "target": {
-          "name": "Address source"
+          "name": "Address source",
+          "description": "Also supply the fields for this selection."
         },
         "address": {
-          "name": "IP addresses (IPv4 and IPv6)"
+          "name": "IP addresses (IPv4 and IPv6)",
+          "description": "Enter one IPv4 or IPv6 address per row. A new list replaces all previous addresses."
         },
         "hostname": {
-          "name": "DNS hostname"
+          "name": "DNS hostname",
+          "description": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup."
         },
         "auto_refresh": {
-          "name": "Refresh DNS automatically"
+          "name": "Refresh DNS automatically",
+          "description": "Refresh according to DNS TTL and the integration settings. Otherwise use the refresh action."
         },
         "address_entity": {
-          "name": "Address entity"
+          "name": "Address entity",
+          "description": "Read a single IP or comma-separated addresses from this entity."
         },
         "attribute": {
-          "name": "Address attribute (defaults to state)"
+          "name": "Address attribute (defaults to state)",
+          "description": "Optional attribute containing text or a list of addresses. Leave blank to use the state."
         },
         "condition": {
-          "name": "Publish when"
+          "name": "Publish when",
+          "description": "Also supply the fields for this selection."
         },
         "condition_entity": {
-          "name": "Condition entity"
+          "name": "Condition entity",
+          "description": "Advertise only while this entity has the required state."
         },
         "condition_state": {
-          "name": "Required state"
+          "name": "Required state",
+          "description": "Enter the exact internal state, for example on or off."
         },
         "condition_template": {
-          "name": "Boolean template"
+          "name": "Boolean template",
+          "description": "A Home Assistant template that renders true to advertise the service."
         },
         "properties": {
-          "name": "Static TXT values"
+          "name": "Static TXT values",
+          "description": "Public TXT key-value pairs. Quote numbers as strings. Each key must appear only once."
         },
         "templates": {
-          "name": "TXT templates"
+          "name": "TXT templates",
+          "description": "One template per TXT key. The result is public on the network."
         },
         "duration": {
-          "name": "Duration in seconds (0 for unlimited)"
+          "name": "Duration in seconds (0 for unlimited)",
+          "description": "Time from activation, including time spent waiting. Zero means no deadline."
         },
         "on_expiry": {
-          "name": "When time expires"
+          "name": "When time expires",
+          "description": "Disable keeps the settings. Delete permanently removes the service."
         }
       }
     },
@@ -145,7 +184,8 @@
       "description": "Withdraw and delete a service.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "ID of the existing service. Use the list action to find it."
         }
       }
     },
@@ -154,7 +194,8 @@
       "description": "Enable publication when conditions allow.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "ID of the existing service. Use the list action to find it."
         }
       }
     },
@@ -163,7 +204,8 @@
       "description": "Withdraw and keep the definition.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "ID of the existing service. Use the list action to find it."
         }
       }
     },
@@ -172,7 +214,8 @@
       "description": "Recheck conditions, templates and DNS now.",
       "fields": {
         "id": {
-          "name": "Service ID"
+          "name": "Service ID",
+          "description": "ID of the existing service. Use the list action to find it."
         }
       }
     },
@@ -203,8 +246,8 @@
       },
       "step": {
         "basics": {
-          "title": "Service",
-          "description": "Choose a unique ID using a–z, 0–9, _ or -. Use local for the Home Assistant host.",
+          "title": "Service · Step 1 of 2",
+          "description": "Continue to configure the address, conditions and TXT values. Nothing is saved at this step.",
           "data": {
             "id": "Service ID",
             "name": "Instance name",
@@ -213,10 +256,19 @@
             "target": "Address source",
             "condition": "Publish when",
             "enabled": "Enabled"
+          },
+          "data_description": {
+            "id": "Stable automation ID using a–z, digits, underscores or hyphens. You cannot change it later.",
+            "name": "Name shown to devices on your network. Use a unique name without dots for this type.",
+            "type": "Include the protocol and final dot, for example _https._tcp.local.",
+            "port": "Port the service already listens on, for example 443 for HTTPS.",
+            "target": "Choose where to get the IP addresses. Enter the details in the next step.",
+            "condition": "Choose when to advertise. Select the entity or enter the template in the next step.",
+            "enabled": "Turn off to withdraw the service and keep its settings."
           }
         },
         "details": {
-          "title": "Publication",
+          "title": "Publication · Step 2 of 2",
           "description": "Enter TXT values and templates as separate key-value maps. Never publish secrets.",
           "data": {
             "address": "IP addresses (IPv4 and IPv6)",
@@ -230,13 +282,40 @@
             "properties": "Static TXT values",
             "templates": "TXT templates",
             "duration": "Duration in seconds (0 for unlimited)",
-            "on_expiry": "When time expires"
+            "on_expiry": "When time expires",
+            "web_path": "Path"
+          },
+          "data_description": {
+            "address": "Enter one IPv4 or IPv6 address per row. A new list replaces all previous addresses.",
+            "hostname": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup.",
+            "auto_refresh": "Refresh according to DNS TTL and the integration settings. Otherwise use the refresh action.",
+            "address_entity": "Read a single IP or comma-separated addresses from this entity.",
+            "attribute": "Optional attribute containing text or a list of addresses. Leave blank to use the state.",
+            "condition_entity": "Advertise only while this entity has the required state.",
+            "condition_state": "Enter the exact internal state, for example on or off.",
+            "condition_template": "A Home Assistant template that renders true to advertise the service.",
+            "properties": "Public TXT key-value pairs. Quote numbers as strings. Each key must appear only once.",
+            "templates": "One template per TXT key. The result is public on the network.",
+            "duration": "Time from activation, including time spent waiting. Zero means no deadline.",
+            "on_expiry": "Disable keeps the settings. Delete permanently removes the service.",
+            "web_path": "Optional TXT key path, for example /docs/. Leave blank if you define path in a TXT map."
+          }
+        },
+        "confirm_dns": {
+          "title": "Check DNS search domains",
+          "description": "**Caution!** Without a final dot, the resolver may append a search domain. For example, printer could resolve to printer.office.example. and point to a different device. Confirm the name unchanged to allow this, or add a final dot for an exact lookup.",
+          "data": {
+            "hostname": "DNS hostname"
+          },
+          "data_description": {
+            "hostname": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup."
           }
         }
       },
       "error": {
         "duplicate": "ID already in use.",
-        "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type."
+        "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type.",
+        "duplicate_path": "Define path only once, in Path, static TXT values or TXT templates."
       },
       "abort": {
         "changed": "Service changed. Start again.",
@@ -254,6 +333,29 @@
           "waiting": "Waiting",
           "error": "Error"
         }
+      }
+    }
+  },
+  "selector": {
+    "target": {
+      "options": {
+        "local": "Home Assistant host",
+        "ip": "Manual IP addresses",
+        "entity": "Addresses from an entity",
+        "dns": "DNS hostname"
+      }
+    },
+    "condition": {
+      "options": {
+        "always": "Always",
+        "state": "Entity state",
+        "template": "Template"
+      }
+    },
+    "on_expiry": {
+      "options": {
+        "disable": "Disable",
+        "delete": "Delete"
       }
     }
   }
