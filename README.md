@@ -8,22 +8,34 @@ Each service has its own switch and publication status.
 
 [![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=0-99&repository=ha-mdns-publisher&category=integration)
 
-1. Open the link above or use **Add from link** in the Marketplace and enter
-   `https://github.com/0-99/ha-mdns-publisher`. Select **Integration** if
-   prompted. Adding a custom repository requires an administrator account
-   and a GitHub connection. Install **mDNS Publisher**.
-   On older installations, add the same URL as a custom integration
-   repository in HACS. For manual installation, extract `integration.zip`
-   from a [release](https://github.com/0-99/ha-mdns-publisher/releases) into
-   `custom_components/mdns_publisher/` under your configuration directory.
-2. Restart Home Assistant. Under Settings → Devices & services, add
-   **mDNS Publisher** once.
+1. Open **Settings → Marketplace** and search for **mDNS Publisher**, or
+   use the link above.
+2. Select **Install** and complete the integration setup.
 3. Open the integration and select **Add service**. Administrators can
    also manage services in **Developer tools → Actions** and via automations.
-   Existing services migrate automatically. Back up your configuration
-   before upgrading because older versions cannot read the new format.
+
+On older Home Assistant versions with HACS, search for **mDNS Publisher** in
+HACS and install it. Restart Home Assistant, then add the integration under
+Settings → Devices & services.
+
+### Alternative installation
+
+If the repository is not yet visible in the catalog, use **Add from link**
+in the Marketplace or add it as a custom integration repository in HACS:
+`https://github.com/0-99/ha-mdns-publisher`. Select **Integration** if prompted.
+Adding a custom repository in the Marketplace requires an administrator
+account and a GitHub connection.
+
+For manual installation, extract `integration.zip` from a
+[release](https://github.com/0-99/ha-mdns-publisher/releases) into
+`custom_components/mdns_publisher/` under your configuration directory.
+Restart Home Assistant, then add the integration under Settings → Devices &
+services.
 
 ## Updates
+
+Existing services migrate automatically. Back up your configuration
+before upgrading because older versions cannot read the new format.
 
 The Marketplace offers stable releases by default. See the
 [release notes](https://github.com/0-99/ha-mdns-publisher/releases) for changes.
