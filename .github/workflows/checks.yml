@@ -32,8 +32,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # Resolve the Python package from the corresponding upstream manifest.
+      # Use the job's read-only token for GitHub API requests only.
+      # Keep it out of the subsequent compile and test steps.
       - name: Install Zeroconf for Home Assistant ${{ matrix.channel }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python .github/scripts/install_zeroconf.py ${{ matrix.channel }}
       # Unit tests import the publisher directly. Compile the rest of the
       # integration as well to catch syntax errors in the HA entry points.

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -16,7 +17,13 @@ def fetch(url, fallback=None):
     for attempt in range(3):
         try:
             target = fallback if attempt == 1 and fallback else url
-            request = Request(target, headers={"Accept": "application/vnd.github.raw+json" if fallback else "application/json"})
+            accept = "application/vnd.github.raw+json" if fallback else "application/json"
+            request = Request(target, headers={"Accept": accept})
+            # Local runs can fetch public data anonymously. Never forward
+            # credentials to raw content hosts or a redirect destination.
+            token = os.environ.get("GITHUB_TOKEN")
+            if token and target.startswith("https://api.github.com/repos/home-assistant/core/"):
+                request.add_unredirected_header("Authorization", f"Bearer {token}")
             with urlopen(request, timeout=30) as response:
                 return json.load(response)
         except (URLError, TimeoutError) as error:
@@ -56,9 +63,16 @@ def resolve(channel):
     return ref, pins[0]
 
 
+def install(channel):
+    ref, pin = resolve(channel)
+    print(f"Home Assistant {ref}: {pin}", flush=True)
+    # Package installation does not need the runner's API credentials.
+    env = os.environ.copy()
+    env.pop("GITHUB_TOKEN", None)
+    subprocess.run([sys.executable, "-m", "pip", "install", pin], check=True, env=env)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("channel", choices=("minimum", "stable", "dev"))
-    ref, pin = resolve(parser.parse_args().channel)
-    print(f"Home Assistant {ref}: {pin}", flush=True)
-    subprocess.run([sys.executable, "-m", "pip", "install", pin], check=True)
+    install(parser.parse_args().channel)
