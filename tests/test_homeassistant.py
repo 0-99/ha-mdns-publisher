@@ -156,10 +156,48 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         )
         result = await flow.async_step_basics(basics)
         details = result["data_schema"](
-            {"address": "2001:db8::1", "condition_template": "{{ true }}"}
+            {
+                "address": ["192.0.2.1", "2001:db8::1", "fd00::1"],
+                "condition_template": "{{ true }}",
+            }
         )
         result = await flow.async_step_details(details)
-        self.assertEqual(result["data"]["address"], "2001:db8::1")
+        self.assertEqual(
+            result["data"]["address"], ["192.0.2.1", "2001:db8::1", "fd00::1"]
+        )
+
+    async def test_address_entity_changes(self):
+        set_state = self.hass.states.async_set
+        ips = ["192.0.2.1", "2001:db8::1", "fd00::1"]
+        set_state("sensor.nas", ", ".join(ips))
+        await self.call(
+            "update", id="demo", target="entity", address_entity="sensor.nas"
+        )
+        self.assertCountEqual(self.pub.active["demo"].parsed_addresses(), ips)
+        await self.call("update", id="demo", attribute="ips")
+        for value in ([], [ips[0], "invalid"], None):
+            set_state("sensor.nas", "ok", {"ips": value})
+            await self.hass.async_block_till_done()
+            self.assertNotIn("demo", self.pub.active)
+            self.assertEqual(self.pub.status["demo"][0], "error")
+        set_state("sensor.nas", "ok", {"ips": ips[1:]})
+        await self.hass.async_block_till_done()
+        self.assertCountEqual(self.pub.active["demo"].parsed_addresses(), ips[1:])
+
+    async def test_edit_single_address(self):
+        await self.call("update", id="demo", target="ip", address="192.0.2.1")
+        item = self.runtime.find("demo")
+        flow = ServiceFlow()
+        flow.hass = self.hass
+        flow.handler = (self.entry.entry_id, "service")
+        flow.context = {"source": "reconfigure", "subentry_id": item.subentry_id}
+        result = await flow.async_step_reconfigure()
+        result = await flow.async_step_basics(result["data_schema"]({}))
+        self.assertEqual(result["data_schema"]({})["address"], ["192.0.2.1"])
+        await self.call("update", id="demo", address=["192.0.2.1", "fd00::1"])
+        self.assertEqual(
+            self.runtime.find("demo").data["address"], ["192.0.2.1", "fd00::1"]
+        )
 
     async def test_ui_reconfigure_and_delete(self):
         item = self.runtime.find("demo")

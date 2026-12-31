@@ -39,10 +39,12 @@ publish:
           - ip
           - entity
           - dns
+    # One row per address. IPv4 and IPv6 can share a service.
     address: &address
       required: false
       selector:
-        text: {}
+        text:
+          multiple: true
     hostname: &hostname
       required: false
       selector:

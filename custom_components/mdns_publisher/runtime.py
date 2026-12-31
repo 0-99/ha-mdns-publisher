@@ -18,7 +18,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.template import Template
 
-from .publisher import Publisher, address
+from .publisher import Publisher, address_list
 from .resolver import DNSCache
 
 _LOG = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ class Runtime:
         if target == "local":
             addresses = self.publisher.addresses
         elif target == "ip":
-            addresses = [record["address"]]
+            addresses = address_list(record["address"])
         elif target == "entity":
             state = self.hass.states.get(record["address_entity"])
             if not state or state.state in ("unknown", "unavailable"):
@@ -140,7 +140,7 @@ class Runtime:
             attr = record.get("attribute")
             value = state.attributes.get(attr) if attr else state.state
             try:
-                addresses = [address(value)]
+                addresses = address_list(value)
             except ValueError as err:
                 raise ValueError("Invalid entity address") from err
         else:
@@ -150,7 +150,7 @@ class Runtime:
             ips = await self.dns.resolve(record, force)
             if not ips:
                 raise ValueError("DNS resolution failed")
-            addresses = [address(ip) for ip in ips]
+            addresses = address_list(ips)
         return addresses, props
 
     @callback

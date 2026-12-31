@@ -20,6 +20,31 @@ class TestServices(unittest.IsolatedAsyncioTestCase):
         self.saved = []
         self.pub = Publisher(AsyncMock(), ["192.0.2.1"], self.saved.append)
 
+    async def test_multiple_addresses(self):
+        ips = ["192.0.2.1", "192.0.2.2", *(f"2001:db8::{i}" for i in range(1, 9))]
+        await self.pub.change(
+            "publish", {**BASE, "target": "ip", "address": [*ips, "2001:0db8::1"]}
+        )
+        self.assertEqual(self.saved[-1]["demo"]["address"], ips)
+        self.assertCountEqual(self.pub.active["demo"].parsed_addresses(), ips)
+        await self.pub.change("update", {"id": "demo", "address": ips[::-1]})
+        self.pub.zc.async_update_service.assert_not_awaited()
+        other = Publisher(AsyncMock(), [], self.saved.append)
+        await other.restore(self.saved[-1])
+        self.assertCountEqual(other.active["demo"].parsed_addresses(), ips)
+        for value in (
+            [],
+            ["bad", ips[0]],
+            [ips[0], None],
+            [ips[0], "ff02::1"],
+            "192.0.2.1,",
+        ):
+            with self.assertRaises(ValueError):
+                await other.change("update", {"id": "demo", "address": value})
+            self.assertCountEqual(other.active["demo"].parsed_addresses(), ips)
+        await other.change("update", {"id": "demo", "address": ips[0]})
+        self.assertEqual(other.active["demo"].parsed_addresses(), ips[:1])
+
     async def test_transient(self):
         await self.pub.change("publish", {**BASE, "persistent": False})
         await self.pub.change("disable", {"id": "demo"})

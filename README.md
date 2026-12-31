@@ -1,7 +1,7 @@
 # mDNS Publisher for Home Assistant
 
 Advertise existing services on your local network with DNS-SD. Choose the
-Home Assistant host, a fixed IP, an entity or a DNS hostname as the target.
+Home Assistant host, fixed IP addresses, an entity or a DNS hostname as the target.
 Each service has its own switch and publication status.
 
 ## Installation
@@ -128,9 +128,25 @@ A single service can advertise both IPv4 and IPv6 addresses. With
 `target: local` (the default), Home Assistant supplies the addresses.
 With `target: dns`, the publisher looks up both A and AAAA records.
 
-For `target: ip`, enter one IPv4 or IPv6 address in `address`.
-For `target: entity`, select an `address_entity` whose state contains one
-IP address, or use `attribute` to read it from an attribute instead.
+For `target: ip`, add one address per row. In YAML, `address` accepts a
+single IP or a list of IPv4 and IPv6 addresses. Updating the list replaces
+all previous addresses for that service.
+
+```yaml
+action: mdns_publisher.update
+data:
+  id: preview
+  target: ip
+  address:
+    - "192.0.2.10"
+    - "2001:db8::10"
+    - "fd12:3456::10"
+```
+
+For `target: entity`, set `address_entity` to an entity whose state contains
+a single IP or a comma-separated list. Use `attribute` to read a native list
+or text from an attribute instead. Duplicate addresses are ignored. An empty
+or invalid entity value withdraws the service until all addresses are valid.
 
 ### Advertise an MQTT broker
 

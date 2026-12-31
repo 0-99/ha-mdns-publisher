@@ -37,7 +37,7 @@
           "name": "Adressquelle"
         },
         "address": {
-          "name": "IPv4- oder IPv6-Adresse"
+          "name": "IP-Adressen (IPv4 und IPv6)"
         },
         "hostname": {
           "name": "DNS-Hostname"
@@ -100,7 +100,7 @@
           "name": "Adressquelle"
         },
         "address": {
-          "name": "IPv4- oder IPv6-Adresse"
+          "name": "IP-Adressen (IPv4 und IPv6)"
         },
         "hostname": {
           "name": "DNS-Hostname"
@@ -219,7 +219,7 @@
           "title": "Veröffentlichung",
           "description": "Gib TXT-Werte und Vorlagen als getrennte Schlüssel-Wert-Paare ein. Veröffentliche keine Geheimnisse.",
           "data": {
-            "address": "IPv4- oder IPv6-Adresse",
+            "address": "IP-Adressen (IPv4 und IPv6)",
             "hostname": "DNS-Hostname",
             "auto_refresh": "DNS automatisch aktualisieren",
             "address_entity": "Adressentität",

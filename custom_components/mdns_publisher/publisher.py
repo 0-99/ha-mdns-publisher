@@ -57,6 +57,21 @@ def address(value):
     return str(ip)
 
 
+def address_list(value):
+    """Validate all endpoints before advertising any of them."""
+    if isinstance(value, str):
+        # Entity states are strings. Attributes can also hold native lists.
+        value = value.split(",")
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError("Expected at least one address")
+    # Canonicalize first so different spellings of one IPv6 address collapse.
+    return list(
+        dict.fromkeys(
+            address(item.strip() if isinstance(item, str) else item) for item in value
+        )
+    )
+
+
 def definition(data, previous=None, *, replace=False):
     """Build a serializable definition. A form replaces fields, an action patches them."""
     old = previous or {}
@@ -97,7 +112,9 @@ def definition(data, previous=None, *, replace=False):
         if target != {"address": "ip", "hostname": "dns"}.get(field, "entity"):
             record.pop(field, None)
     if target == "ip":
-        record["address"] = address(record.get("address"))
+        ips = address_list(record.get("address"))
+        # Retain the single-address storage and action response format.
+        record["address"] = ips[0] if len(ips) == 1 else ips
     elif target == "dns":
         name = record.get("hostname", "").lower().removesuffix(".")
         if (
@@ -200,7 +217,7 @@ class Publisher:
                     resolved = await self.runtime.evaluate(record, force)
                 else:
                     resolved = (
-                        [record["address"]]
+                        address_list(record["address"])
                         if record["target"] == "ip"
                         else self.addresses,
                         record["properties"],
@@ -221,10 +238,10 @@ class Publisher:
         old = self.active.get(key)
         if old and old.name == info.name and old.type == info.type:
             # Event callbacks can fire even if the derived TXT data is unchanged.
-            if (old.port, old.properties, old.parsed_addresses()) == (
+            if (old.port, old.properties, set(old.parsed_addresses())) == (
                 info.port,
                 info.properties,
-                info.parsed_addresses(),
+                set(info.parsed_addresses()),
             ):
                 return status
             await self.zc.async_update_service(info)

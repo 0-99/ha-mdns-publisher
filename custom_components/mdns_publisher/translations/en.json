@@ -37,7 +37,7 @@
           "name": "Address source"
         },
         "address": {
-          "name": "IPv4 or IPv6 address"
+          "name": "IP addresses (IPv4 and IPv6)"
         },
         "hostname": {
           "name": "DNS hostname"
@@ -100,7 +100,7 @@
           "name": "Address source"
         },
         "address": {
-          "name": "IPv4 or IPv6 address"
+          "name": "IP addresses (IPv4 and IPv6)"
         },
         "hostname": {
           "name": "DNS hostname"
@@ -219,7 +219,7 @@
           "title": "Publication",
           "description": "Enter TXT values and templates as separate key-value maps. Never publish secrets.",
           "data": {
-            "address": "IPv4 or IPv6 address",
+            "address": "IP addresses (IPv4 and IPv6)",
             "hostname": "DNS hostname",
             "auto_refresh": "Refresh DNS automatically",
             "address_entity": "Address entity",

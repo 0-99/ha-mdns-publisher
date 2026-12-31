@@ -159,7 +159,11 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 field("hostname", str)
                 field("auto_refresh", bool, True)
             case "ip":
-                field("address", str)
+                # The multi-value selector always expects a list, including
+                # when editing a service saved with a single address.
+                if isinstance(values.get("address"), str):
+                    values["address"] = [values["address"]]
+                field("address", selector.TextSelector({"multiple": True}))
             case "entity":
                 field("address_entity", selector.EntitySelector())
                 field("attribute", str, optional=True)

@@ -22,7 +22,7 @@ FIELDS = {
     "properties": {str: str},
     "templates": {str: str},
     "target": vol.In(["local", "ip", "entity", "dns"]),
-    "address": str,
+    "address": vol.Any(str, [str]),
     "address_entity": cv.entity_id,
     "attribute": str,
     "hostname": str,
