@@ -34,16 +34,24 @@ services.
 
 ## Updates
 
-Existing services migrate automatically. Back up your configuration
-before upgrading because older versions cannot read the new format.
+**Upgrading from v0.1.0 to v0.2.0 requires a one-time migration.** This
+also applies to Edge builds that include the new service management UI.
+Back up Home Assistant before upgrading.
+
+The first time Home Assistant loads the updated integration, it automatically
+converts each saved service into a separate configuration subentry. Service
+IDs, hostnames and TXT properties are preserved. No manual migration is needed.
+
+Older versions cannot read the new format. To roll back to v0.1.0 after
+migration, restore the backup you made before upgrading.
 
 The Marketplace offers stable releases by default. See the
 [release notes](https://github.com/0-99/ha-mdns-publisher/releases) for changes.
 To test Edge builds, open **Settings → Devices & services → Marketplace** and
 select the mDNS Publisher device. Enable its **Pre-release** switch entity
-and turn it on. To return to stable, turn the switch off and reinstall a
-stable version or wait for the next stable update. Restart Home Assistant
-after updating.
+and turn it on. To return to stable, turn the switch off and install a
+stable version that supports your configuration format, or wait for the
+next compatible stable release. Restart Home Assistant after updating.
 
 ## How it works
 
