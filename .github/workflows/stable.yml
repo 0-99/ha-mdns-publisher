@@ -14,10 +14,13 @@
 # - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
 #   secret. Grant Contents read/write for this repository only and renew
 #   before expiry. Keep stable tag creation restricted to the owner.
-# - Register a dedicated Ed25519 public key as a Signing Key on the
-#   owner's GitHub account. Store its unencrypted OpenSSH private key
-#   in the stable environment secret STABLE_TAG_SIGNING_KEY. Never reuse
-#   a personal SSH login key. Only the signing step receives this secret.
+# - Register a dedicated SSH public key as a Signing Key on the owner's
+#   GitHub account. When choosing the key type, consult NIST's updated
+#   cryptographic transition guidance (December 30, 2026):
+#   https://csrc.nist.gov/News/2026/accelerating-cryptographic-algorithm-transition
+#   Store its unencrypted OpenSSH private key in the stable environment
+#   secret STABLE_TAG_SIGNING_KEY. Never reuse a personal SSH login key.
+#   Only the signing step receives this secret.
 # - The owner token allows the tag push to trigger publication. The default
 #   GITHUB_TOKEN would suppress that push-triggered workflow.
 name: Create stable release
