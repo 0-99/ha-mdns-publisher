@@ -1,11 +1,8 @@
 # mDNS Publisher for Home Assistant
 
-Make services running on your Home Assistant host discoverable on the local
-network. Publish multiple DNS-SD records, update their TXT properties from
-automations and withdraw them individually.
-
-The service must already be running on the Home Assistant host and reachable
-on the port you advertise.
+Advertise existing services on your local network with DNS-SD. Choose the
+Home Assistant host, a fixed IP, an entity or a DNS hostname as the target.
+Each service has its own switch and publication status.
 
 ## Installation
 
@@ -21,8 +18,10 @@ on the port you advertise.
    `custom_components/mdns_publisher/` under your configuration directory.
 2. Restart Home Assistant. Under Settings → Devices & services, add
    **mDNS Publisher** once.
-3. Manage individual records in Developer tools → Actions. Use an admin
-   account. The actions are also available to automations.
+3. Open the integration and select **Add service**. Administrators can
+   also manage services in **Developer tools → Actions** and via automations.
+   Existing services migrate automatically. Back up your configuration
+   before upgrading because older versions cannot read the new format.
 
 ## Updates
 
@@ -40,7 +39,27 @@ mDNS Publisher uses Home Assistant's shared Zeroconf instance to announce
 services via Multicast DNS (mDNS) and DNS-Based Service Discovery (DNS-SD).
 Clients such as Bonjour and Avahi can discover the host, port and optional
 TXT properties of each service. The integration runs locally and responds
-to events without polling or a separate daemon.
+to state and template changes. DNS targets can also refresh on a timer.
+
+## Managing services
+
+The switch enables publication. The status sensor shows whether a service
+is published, disabled, waiting for a condition, or in error. Use an entity
+and its required state or a boolean template as a condition. Only admins
+and automations can operate the switch.
+
+For dynamic TXT values, enter a mapping such as
+`{"version": "{{ states('sensor.build') }}"}` in **TXT templates**.
+Use the integration form to preserve the template source. Automation actions
+normally render Jinja before passing data to the integration. A missing
+address or invalid rendered value withdraws the announcement.
+
+For DNS targets, automatic refresh uses the shortest returned TTL with
+a default minimum of 15 minutes and no upper limit. The defaults for an
+unknown TTL and a failed lookup are 30 and 15 minutes respectively.
+Change these three intervals in the integration options. Services share
+lookups for the same hostname. Turn off automatic refresh per service to
+keep the last result until a manual refresh or restart.
 
 ## Examples
 
@@ -63,6 +82,31 @@ data:
   properties:
     path: "/weather"
 ```
+
+### Advertise a remote service temporarily
+
+This example advertises an existing HTTPS endpoint while a helper is on.
+The ten-minute deadline runs even while the condition is false. At expiry
+the switch turns off. Use `on_expiry: delete` to remove the definition instead.
+
+```yaml
+action: mdns_publisher.publish
+data:
+  id: preview
+  name: Preview
+  type: _https._tcp.local.
+  port: 443
+  target: dns
+  hostname: preview.home.arpa
+  condition: state
+  condition_entity: input_boolean.preview
+  condition_state: "on"
+  duration: 600
+```
+
+For a fixed address use `target: ip` and `address` with an IPv4 or IPv6
+address. For `target: entity`, supply `address_entity` and optionally an
+`attribute` to use instead of its state.
 
 ### Advertise an MQTT broker
 
@@ -148,22 +192,21 @@ data:
 
 ## Behavior and limitations
 
-- Advertisements use the Home Assistant host's network addresses. Publishing
-  a record does not start a server, implement a protocol or forward traffic
+- Publishing a record does not start a server, implement a protocol or forward traffic
   to another device. Discovery across VLANs requires a network configured
   to relay mDNS traffic.
 - IDs use lowercase letters, digits, underscores and hyphens (1–64). Instance
   names are single labels without dots, up to 63 UTF-8 bytes.
 - Types use `_service._tcp.local.` or `_service._udp.local.`. Ports range from
   1 to 65535. Use string keys and values for TXT, including quoted numbers.
-- Update merges TXT keys. Remove and republish to change the name, port or
-  type, or to delete a TXT key. Publishing a duplicate ID fails.
-- Home Assistant saves each record in the integration's config entry.
-  Unloading the integration withdraws its advertisements. When you reload
-  or re-enable the integration or restart Home Assistant, mDNS Publisher
-  automatically advertises the saved services with their latest TXT values.
-- If a name conflicts on startup, check the logs, fix the conflict and retry
-  with update or reload.
+- `update` changes the supplied settings and merges TXT keys. To remove keys,
+  edit the service in the integration. The ID remains fixed.
+- `enable`, `disable`, `refresh` and `remove` each take an `id`.
+  `list` returns the definitions, status and errors in `records`.
+- Home Assistant saves services and their deadlines across restarts. A
+  duration of zero means unlimited. Re-enabling starts a new duration.
+  Set `persistent: false` on publish for a service that disappears on
+  reload or restart. Unloading withdraws all announcements.
 - Removing the integration deletes the stored records. TXT data is visible to
   the LAN. Never put credentials or sensitive information into records.
 
@@ -175,6 +218,8 @@ In a Python 3.13 virtual environment, run
 version in `hacs.json` or `dev` for Home Assistant's development branch.
 Each target uses the Zeroconf version from the corresponding Home Assistant
 manifest. The unit tests build real DNS-SD records and mock network calls.
+Install Home Assistant Core in the test environment to include the config
+flow, migration, permissions and event tests.
 
 ## Releases
 

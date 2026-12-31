@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "mDNS Publisher",
-        "description": "Dienste über die Aktionen von mDNS Publisher im lokalen Netzwerk ankündigen. TXT-Daten sind im Netzwerk sichtbar."
+        "description": "Füge Dienste zur Veröffentlichung im lokalen Netzwerk hinzu. Namen und TXT-Daten sind für andere Geräte sichtbar."
       }
     },
     "abort": {
@@ -13,10 +13,10 @@
   "services": {
     "publish": {
       "name": "Dienst veröffentlichen",
-      "description": "Kündigt einen Dienst im lokalen Netzwerk an.",
+      "description": "Neue Ankündigung erstellen.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Dienst-ID"
         },
         "name": {
           "name": "Instanzname"
@@ -27,29 +27,232 @@
         "port": {
           "name": "Port"
         },
+        "enabled": {
+          "name": "Aktiviert"
+        },
+        "persistent": {
+          "name": "Über Neustarts hinweg speichern"
+        },
+        "target": {
+          "name": "Adressquelle"
+        },
+        "address": {
+          "name": "IPv4- oder IPv6-Adresse"
+        },
+        "hostname": {
+          "name": "DNS-Hostname"
+        },
+        "auto_refresh": {
+          "name": "DNS automatisch aktualisieren"
+        },
+        "address_entity": {
+          "name": "Adressentität"
+        },
+        "attribute": {
+          "name": "Adressattribut (sonst Zustand)"
+        },
+        "condition": {
+          "name": "Bedingung"
+        },
+        "condition_entity": {
+          "name": "Entität für Bedingung"
+        },
+        "condition_state": {
+          "name": "Erforderlicher Zustand"
+        },
+        "condition_template": {
+          "name": "Wahrheitswert-Vorlage"
+        },
         "properties": {
-          "name": "TXT-Eigenschaften"
+          "name": "Statische TXT-Werte"
+        },
+        "templates": {
+          "name": "TXT-Vorlagen"
+        },
+        "duration": {
+          "name": "Dauer in Sekunden (0 für unbegrenzt)"
+        },
+        "on_expiry": {
+          "name": "Bei Ablauf"
         }
       }
     },
     "update": {
-      "name": "TXT-Eigenschaften aktualisieren",
-      "description": "Behält alle anderen TXT-Felder bei.",
+      "name": "Dienst ändern",
+      "description": "Ausgewählte Einstellungen ändern und TXT-Schlüssel ergänzen oder ersetzen.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Dienst-ID"
+        },
+        "name": {
+          "name": "Instanzname"
+        },
+        "type": {
+          "name": "Diensttyp"
+        },
+        "port": {
+          "name": "Port"
+        },
+        "enabled": {
+          "name": "Aktiviert"
+        },
+        "target": {
+          "name": "Adressquelle"
+        },
+        "address": {
+          "name": "IPv4- oder IPv6-Adresse"
+        },
+        "hostname": {
+          "name": "DNS-Hostname"
+        },
+        "auto_refresh": {
+          "name": "DNS automatisch aktualisieren"
+        },
+        "address_entity": {
+          "name": "Adressentität"
+        },
+        "attribute": {
+          "name": "Adressattribut (sonst Zustand)"
+        },
+        "condition": {
+          "name": "Bedingung"
+        },
+        "condition_entity": {
+          "name": "Entität für Bedingung"
+        },
+        "condition_state": {
+          "name": "Erforderlicher Zustand"
+        },
+        "condition_template": {
+          "name": "Wahrheitswert-Vorlage"
         },
         "properties": {
-          "name": "TXT-Eigenschaften"
+          "name": "Statische TXT-Werte"
+        },
+        "templates": {
+          "name": "TXT-Vorlagen"
+        },
+        "duration": {
+          "name": "Dauer in Sekunden (0 für unbegrenzt)"
+        },
+        "on_expiry": {
+          "name": "Bei Ablauf"
         }
       }
     },
     "remove": {
-      "name": "Dienst entfernen",
-      "description": "Beendet die Ankündigung und löscht den Eintrag.",
+      "name": "Dienst löschen",
+      "description": "Ankündigung zurückziehen und Dienst löschen.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Dienst-ID"
+        }
+      }
+    },
+    "enable": {
+      "name": "Dienst aktivieren",
+      "description": "Veröffentlichung bei erfüllter Bedingung aktivieren.",
+      "fields": {
+        "id": {
+          "name": "Dienst-ID"
+        }
+      }
+    },
+    "disable": {
+      "name": "Dienst deaktivieren",
+      "description": "Ankündigung zurückziehen und Definition behalten.",
+      "fields": {
+        "id": {
+          "name": "Dienst-ID"
+        }
+      }
+    },
+    "refresh": {
+      "name": "Dienst aktualisieren",
+      "description": "Bedingungen, Vorlagen und DNS sofort erneut prüfen.",
+      "fields": {
+        "id": {
+          "name": "Dienst-ID"
+        }
+      }
+    },
+    "list": {
+      "name": "Dienste auflisten",
+      "description": "Definitionen und aktuellen Status zurückgeben."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DNS-Aktualisierung",
+        "description": "Zeiten in Minuten für alle automatischen DNS-Abfragen. Längere TTLs bleiben erhalten.",
+        "data": {
+          "minimum": "Mindestintervall",
+          "fallback": "Unbekannte TTL",
+          "retry": "Erneuter Versuch nach Fehler"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "service": {
+      "entry_type": "Dienst",
+      "initiate_flow": {
+        "user": "Dienst hinzufügen",
+        "reconfigure": "Dienst bearbeiten"
+      },
+      "step": {
+        "basics": {
+          "title": "Dienst",
+          "description": "Wähle eine eindeutige ID aus a–z, 0–9, _ oder -. Mit local verwendest du den Home-Assistant-Host.",
+          "data": {
+            "id": "Dienst-ID",
+            "name": "Instanzname",
+            "type": "Diensttyp",
+            "port": "Port",
+            "target": "Adressquelle",
+            "condition": "Bedingung",
+            "enabled": "Aktiviert"
+          }
+        },
+        "details": {
+          "title": "Veröffentlichung",
+          "description": "Gib TXT-Werte und Vorlagen als getrennte Schlüssel-Wert-Paare ein. Veröffentliche keine Geheimnisse.",
+          "data": {
+            "address": "IPv4- oder IPv6-Adresse",
+            "hostname": "DNS-Hostname",
+            "auto_refresh": "DNS automatisch aktualisieren",
+            "address_entity": "Adressentität",
+            "attribute": "Adressattribut (sonst Zustand)",
+            "condition_entity": "Entität für Bedingung",
+            "condition_state": "Erforderlicher Zustand",
+            "condition_template": "Wahrheitswert-Vorlage",
+            "properties": "Statische TXT-Werte",
+            "templates": "TXT-Vorlagen",
+            "duration": "Dauer in Sekunden (0 für unbegrenzt)",
+            "on_expiry": "Bei Ablauf"
+          }
+        }
+      },
+      "error": {
+        "duplicate": "ID bereits vergeben.",
+        "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein."
+      },
+      "abort": {
+        "changed": "Dienst wurde geändert. Bitte erneut beginnen.",
+        "reconfigure_successful": "Dienst geändert."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Veröffentlichungsstatus",
+        "state": {
+          "published": "Veröffentlicht",
+          "disabled": "Deaktiviert",
+          "waiting": "Wartet",
+          "error": "Fehler"
         }
       }
     }

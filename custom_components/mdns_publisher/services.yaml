@@ -1,18 +1,14 @@
-# These selectors configure the action editor. The Python schemas validate
-# calls from both the editor and automations. Labels live in translations/.
+# Shared selectors keep publish and update in sync. Labels live in translations/.
 publish:
   fields:
-    # This local identifier is reused by update and remove.
-    id:
+    id: &id001
       required: true
-      selector: &id001
+      selector:
         text: {}
-    # The instance name is visible to clients browsing the LAN.
     name:
       required: true
       selector:
         text: {}
-    # Include the transport and local domain, for example _http._tcp.local.
     type:
       required: true
       selector:
@@ -21,27 +17,137 @@ publish:
       required: true
       selector:
         number:
+          mode: box
           min: 1
           max: 65535
-          mode: box
-    # TXT keys and values are strings. Quote numbers and booleans in YAML.
-    properties:
+    enabled: &id002
       required: false
-      selector: &id002
+      selector:
+        boolean: {}
+    # Only creation determines whether a service survives reloads.
+    persistent:
+      required: false
+      selector:
+        boolean: {}
+    target: &id003
+      required: false
+      selector:
+        select:
+          options:
+          - local
+          - ip
+          - entity
+          - dns
+    address: &id004
+      required: false
+      selector:
+        text: {}
+    hostname: &id005
+      required: false
+      selector:
+        text: {}
+    auto_refresh: &id006
+      required: false
+      selector:
+        boolean: {}
+    address_entity: &id007
+      required: false
+      selector:
+        entity: {}
+    attribute: &id008
+      required: false
+      selector:
+        text: {}
+    condition: &id009
+      required: false
+      selector:
+        select:
+          options:
+          - always
+          - state
+          - template
+    condition_entity: &id010
+      required: false
+      selector:
+        entity: {}
+    condition_state: &id011
+      required: false
+      selector:
+        text: {}
+    condition_template: &id012
+      required: false
+      selector:
+        text: {}
+    properties: &id013
+      required: false
+      selector:
         object: {}
-# Merge TXT fields by ID. Changing the port, name or type requires
-# removing and publishing the service again.
+    # Store template source separately from the rendered TXT values.
+    templates: &id014
+      required: false
+      selector:
+        object: {}
+    duration: &id015
+      required: false
+      selector:
+        number:
+          mode: box
+          min: 0
+          max: 2147483647
+    on_expiry: &id016
+      required: false
+      selector:
+        select:
+          options:
+          - disable
+          - delete
+# Omitted settings remain unchanged. TXT maps merge by key.
 update:
   fields:
-    id:
-      required: true
-      selector: *id001
-    properties:
-      required: true
-      selector: *id002
-# Withdraw this advertisement and discard its saved definition.
+    id: *id001
+    name:
+      required: false
+      selector:
+        text: {}
+    type:
+      required: false
+      selector:
+        text: {}
+    port:
+      required: false
+      selector:
+        number:
+          mode: box
+          min: 1
+          max: 65535
+    enabled: *id002
+    target: *id003
+    address: *id004
+    hostname: *id005
+    auto_refresh: *id006
+    address_entity: *id007
+    attribute: *id008
+    condition: *id009
+    condition_entity: *id010
+    condition_state: *id011
+    condition_template: *id012
+    properties: *id013
+    # Store template source separately from the rendered TXT values.
+    templates: *id014
+    duration: *id015
+    on_expiry: *id016
 remove:
   fields:
-    id:
-      required: true
-      selector: *id001
+    id: *id001
+enable:
+  fields:
+    id: *id001
+disable:
+  fields:
+    id: *id001
+refresh:
+  fields:
+    id: *id001
+list:
+  response:
+    optional: false

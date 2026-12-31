@@ -1,0 +1,153 @@
+"""Exercise deadlines, targets and DNS without contacting any resolver."""
+
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "custom_components/mdns_publisher")
+)
+from publisher import Publisher, definition
+from resolver import Answer, DNSCache, lookup
+
+BASE = {"id": "demo", "name": "Demo", "type": "_http._tcp.local.", "port": 8080}
+
+
+class TestServices(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.saved = []
+        self.pub = Publisher(AsyncMock(), ["192.0.2.1"], self.saved.append)
+
+    async def test_transient(self):
+        await self.pub.change("publish", {**BASE, "persistent": False})
+        await self.pub.change("disable", {"id": "demo"})
+        self.assertFalse(self.saved)
+        await self.pub.change("publish", {**BASE, "id": "other", "name": "Other"})
+        self.assertEqual(list(self.saved[-1]), ["other"])
+
+    async def test_mixed_expiry_on_restore(self):
+        # Expiring the first entry must not erase later, still valid entries.
+        records = {}
+        for index, mode in enumerate(("disable", "delete", "disable")):
+            key = str(index)
+            records[key] = definition(
+                {**BASE, "id": key, "name": key, "duration": 60, "on_expiry": mode}
+            )
+            if index < 2:
+                records[key]["expires_at"] = 1
+        await self.pub.restore(records)
+        self.assertEqual(list(self.pub.active), ["2"])
+        self.assertEqual(list(self.saved[-1]), ["0", "2"])
+        self.assertEqual(self.pub.status["0"][0], "disabled")
+        await self.pub.change("enable", {"id": "0"})
+        deadline = self.pub.records["0"]["expires_at"]
+        self.assertGreater(deadline, 1)
+        await self.pub.change("update", {"id": "0", "port": 999})
+        self.assertEqual(self.pub.records["0"]["expires_at"], deadline)
+
+    async def test_update_target_and_name(self):
+        await self.pub.change("publish", BASE)
+        host = self.pub.active["demo"].server
+        await self.pub.change(
+            "update",
+            {
+                "id": "demo",
+                "target": "ip",
+                "address": "2001:db8::1",
+                "name": "New",
+                "type": "_demo._udp.local.",
+                "port": 42,
+            },
+        )
+        info = self.pub.active["demo"]
+        self.assertEqual(info.server, host)
+        self.assertEqual(info.port, 42)
+        self.assertEqual(info.parsed_addresses(), ["2001:db8::1"])
+        self.pub.zc.async_unregister_service.assert_awaited_once()
+
+    def test_validate(self):
+        for bad in [
+            {"target": "ip", "address": v}
+            for v in ("0.0.0.0", "ff02::1", "::1", "127.0.0.1", "bad")
+        ] + [
+            {"target": "dns", "hostname": "foo..test"},
+            {"target": "entity"},
+            {"condition": "state"},
+            {"condition": "template"},
+            {"templates": {"key": "x"}, "properties": {"KEY": "y"}},
+        ]:
+            with self.assertRaises(ValueError):
+                definition({**BASE, **bad})
+
+
+class TestDNS(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.notify = Mock()
+        self.cache = DNSCache(Mock(spec=["cancel"]), self.notify, {})
+        self.addAsyncCleanup(self.cache.close)
+
+    def test_intervals(self):
+        for ttl, expected in [
+            (5, 900),
+            (0, 900),
+            (None, 1800),
+            (86400, 86400),
+            (172800, 172800),
+        ]:
+            self.assertEqual(self.cache.delay(Answer(["192.0.2.1"], ttl, 0)), expected)
+        self.cache.configure({"minimum": 1, "fallback": 2, "retry": 3})
+        self.assertEqual(self.cache.delay(Answer([], None, 0)), 180)
+        self.assertEqual(self.cache.delay(Answer(["192.0.2.1"], None, 0)), 120)
+
+    async def test_families(self):
+        resolver = Mock(spec=["query"])
+        resolver.query = AsyncMock(
+            side_effect=[[SimpleNamespace(host="192.0.2.1", ttl=60)], OSError()]
+        )
+        self.assertEqual(await lookup(resolver, "nas.test"), (["192.0.2.1"], 60))
+        new = AsyncMock()
+        new.query_dns.side_effect = [
+            SimpleNamespace(
+                answer=[SimpleNamespace(data=SimpleNamespace(addr=ip), ttl=ttl)]
+            )
+            for ip, ttl in [("192.0.2.2", 3600), ("2001:db8::1", 1800)]
+        ]
+        self.assertEqual(
+            await lookup(new, "nas.test"), (["192.0.2.2", "2001:db8::1"], 1800)
+        )
+
+    async def test_sharing_manual_and_cleanup(self):
+        records = {
+            k: definition(
+                {
+                    **BASE,
+                    "id": k,
+                    "target": "dns",
+                    "hostname": "NAS.test.",
+                    "auto_refresh": k != "m",
+                }
+            )
+            for k in "abm"
+        }
+        status = dict.fromkeys(records, ("published", None))
+        with patch(
+            "resolver.lookup", side_effect=[(["192.0.2.1"], 86400), (["192.0.2.2"], 60)]
+        ) as query:
+            for record in records.values():
+                await self.cache.resolve(record, False)
+            self.cache.reconcile(records, status)
+            query.assert_awaited_once()
+            self.assertEqual(list(self.cache.timers), ["nas.test"])
+            timer = self.cache.timers["nas.test"]
+            await self.cache.resolve(records["a"], True)
+            self.notify.assert_called_once_with("b")
+            self.assertTrue(timer.cancelled())
+            self.assertEqual(
+                await self.cache.resolve(records["m"], False), ["192.0.2.1"]
+            )
+            self.cache.reconcile({}, {})
+            self.assertFalse(
+                self.cache.timers or self.cache.manual or self.cache.answers
+            )

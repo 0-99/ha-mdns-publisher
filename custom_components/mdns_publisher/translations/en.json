@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "mDNS Publisher",
-        "description": "Use mDNS Publisher actions to advertise local services. TXT data is visible on the network."
+        "description": "Add services to advertise on the local network. Names and TXT data are visible to other devices."
       }
     },
     "abort": {
@@ -13,10 +13,10 @@
   "services": {
     "publish": {
       "name": "Publish service",
-      "description": "Announce a service on the local network.",
+      "description": "Create a new advertisement.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Service ID"
         },
         "name": {
           "name": "Instance name"
@@ -27,29 +27,232 @@
         "port": {
           "name": "Port"
         },
+        "enabled": {
+          "name": "Enabled"
+        },
+        "persistent": {
+          "name": "Save across restarts"
+        },
+        "target": {
+          "name": "Address source"
+        },
+        "address": {
+          "name": "IPv4 or IPv6 address"
+        },
+        "hostname": {
+          "name": "DNS hostname"
+        },
+        "auto_refresh": {
+          "name": "Refresh DNS automatically"
+        },
+        "address_entity": {
+          "name": "Address entity"
+        },
+        "attribute": {
+          "name": "Address attribute (defaults to state)"
+        },
+        "condition": {
+          "name": "Publish when"
+        },
+        "condition_entity": {
+          "name": "Condition entity"
+        },
+        "condition_state": {
+          "name": "Required state"
+        },
+        "condition_template": {
+          "name": "Boolean template"
+        },
         "properties": {
-          "name": "TXT properties"
+          "name": "Static TXT values"
+        },
+        "templates": {
+          "name": "TXT templates"
+        },
+        "duration": {
+          "name": "Duration in seconds (0 for unlimited)"
+        },
+        "on_expiry": {
+          "name": "When time expires"
         }
       }
     },
     "update": {
-      "name": "Update TXT properties",
-      "description": "Keep all other TXT fields.",
+      "name": "Update service",
+      "description": "Change selected settings and merge TXT keys.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Service ID"
+        },
+        "name": {
+          "name": "Instance name"
+        },
+        "type": {
+          "name": "Service type"
+        },
+        "port": {
+          "name": "Port"
+        },
+        "enabled": {
+          "name": "Enabled"
+        },
+        "target": {
+          "name": "Address source"
+        },
+        "address": {
+          "name": "IPv4 or IPv6 address"
+        },
+        "hostname": {
+          "name": "DNS hostname"
+        },
+        "auto_refresh": {
+          "name": "Refresh DNS automatically"
+        },
+        "address_entity": {
+          "name": "Address entity"
+        },
+        "attribute": {
+          "name": "Address attribute (defaults to state)"
+        },
+        "condition": {
+          "name": "Publish when"
+        },
+        "condition_entity": {
+          "name": "Condition entity"
+        },
+        "condition_state": {
+          "name": "Required state"
+        },
+        "condition_template": {
+          "name": "Boolean template"
         },
         "properties": {
-          "name": "TXT properties"
+          "name": "Static TXT values"
+        },
+        "templates": {
+          "name": "TXT templates"
+        },
+        "duration": {
+          "name": "Duration in seconds (0 for unlimited)"
+        },
+        "on_expiry": {
+          "name": "When time expires"
         }
       }
     },
     "remove": {
       "name": "Remove service",
-      "description": "Withdraw the service and delete its record.",
+      "description": "Withdraw and delete a service.",
       "fields": {
         "id": {
-          "name": "ID"
+          "name": "Service ID"
+        }
+      }
+    },
+    "enable": {
+      "name": "Enable service",
+      "description": "Enable publication when conditions allow.",
+      "fields": {
+        "id": {
+          "name": "Service ID"
+        }
+      }
+    },
+    "disable": {
+      "name": "Disable service",
+      "description": "Withdraw and keep the definition.",
+      "fields": {
+        "id": {
+          "name": "Service ID"
+        }
+      }
+    },
+    "refresh": {
+      "name": "Refresh service",
+      "description": "Recheck conditions, templates and DNS now.",
+      "fields": {
+        "id": {
+          "name": "Service ID"
+        }
+      }
+    },
+    "list": {
+      "name": "List services",
+      "description": "Return definitions and current status."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DNS refresh",
+        "description": "Times in minutes for all automatic DNS lookups. Longer TTLs are respected.",
+        "data": {
+          "minimum": "Minimum interval",
+          "fallback": "Unknown TTL",
+          "retry": "Retry after failure"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "service": {
+      "entry_type": "Service",
+      "initiate_flow": {
+        "user": "Add service",
+        "reconfigure": "Edit service"
+      },
+      "step": {
+        "basics": {
+          "title": "Service",
+          "description": "Choose a unique ID using a–z, 0–9, _ or -. Use local for the Home Assistant host.",
+          "data": {
+            "id": "Service ID",
+            "name": "Instance name",
+            "type": "Service type",
+            "port": "Port",
+            "target": "Address source",
+            "condition": "Publish when",
+            "enabled": "Enabled"
+          }
+        },
+        "details": {
+          "title": "Publication",
+          "description": "Enter TXT values and templates as separate key-value maps. Never publish secrets.",
+          "data": {
+            "address": "IPv4 or IPv6 address",
+            "hostname": "DNS hostname",
+            "auto_refresh": "Refresh DNS automatically",
+            "address_entity": "Address entity",
+            "attribute": "Address attribute (defaults to state)",
+            "condition_entity": "Condition entity",
+            "condition_state": "Required state",
+            "condition_template": "Boolean template",
+            "properties": "Static TXT values",
+            "templates": "TXT templates",
+            "duration": "Duration in seconds (0 for unlimited)",
+            "on_expiry": "When time expires"
+          }
+        }
+      },
+      "error": {
+        "duplicate": "ID already in use.",
+        "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type."
+      },
+      "abort": {
+        "changed": "Service changed. Start again.",
+        "reconfigure_successful": "Service updated."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Publication status",
+        "state": {
+          "published": "Published",
+          "disabled": "Disabled",
+          "waiting": "Waiting",
+          "error": "Error"
         }
       }
     }
