@@ -14,6 +14,10 @@
 # - Store the owner's fine-grained token as the STABLE_TAG_TOKEN environment
 #   secret. Grant Contents read/write for this repository only and renew
 #   before expiry. Keep stable tag creation restricted to the owner.
+# - Register a dedicated Ed25519 public key as a Signing Key on the
+#   owner's GitHub account. Store its unencrypted OpenSSH private key
+#   in the stable environment secret STABLE_TAG_SIGNING_KEY. Never reuse
+#   a personal SSH login key. Only the signing step receives this secret.
 # - The owner token allows the tag push to trigger publication. The default
 #   GITHUB_TOKEN would suppress that push-triggered workflow.
 name: Create stable release
@@ -77,29 +81,73 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: stable
-    # No checkout or third-party code in the job with the owner's token.
-    # Create the annotation first. Only the new ref triggers publication.
-    permissions: {}
+    # Keep the tested code out of the working tree. Fetch public data,
+    # sign locally and push in separate steps with separate credentials.
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+      SHA: ${{ needs.validate.outputs.sha }}
+      OWNER_ID: ${{ github.repository_owner_id }}
     steps:
-      - name: Create the protected tag and trigger the stable release workflow
+      - name: Fetch the tested commit and the owner's registered signing keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git init --bare --quiet .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$SHA"
+          gh api --paginate "users/$GITHUB_REPOSITORY_OWNER/ssh_signing_keys" --jq '.[].key' |
+            sed "s/^/$GITHUB_REPOSITORY_OWNER /" > "$RUNNER_TEMP/allowed_signers"
+          if [[ ! -s "$RUNNER_TEMP/allowed_signers" ]]; then
+            echo "::error::Register the public SSH signing key on the owner's GitHub account."
+            exit 1
+          fi
+
+      - name: Sign the release tag and verify it against the owner's account
+        env:
+          SIGNING_KEY: ${{ secrets.STABLE_TAG_SIGNING_KEY }}
+        shell: bash
+        run: |
+          : "${SIGNING_KEY:?Set STABLE_TAG_SIGNING_KEY in the stable environment}"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/tag-key.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" | tr -d '\r' > "$key"
+          unset SIGNING_KEY
+
+          # The owner signs the tag. Record who requested the release in
+          # the signed message alongside the run that validated the commit.
+          export GIT_COMMITTER_NAME="$GITHUB_REPOSITORY_OWNER"
+          export GIT_COMMITTER_EMAIL="$OWNER_ID+$GITHUB_REPOSITORY_OWNER@users.noreply.github.com"
+          message=$(printf 'Release %s\n\nTriggered-by: @%s\nValidation-run: %s' \
+            "$TAG" "$GITHUB_ACTOR" "$GITHUB_RUN_ID")
+          git -c gpg.format=ssh -c user.signingkey="$key" tag -s -m "$message" "$TAG" "$SHA"
+          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" verify-tag "$TAG"
+
+      - name: Push only the verified tag and trigger the stable release workflow
         env:
           GH_TOKEN: ${{ secrets.STABLE_TAG_TOKEN }}
-          TAG: ${{ needs.validate.outputs.tag }}
-          SHA: ${{ needs.validate.outputs.sha }}
+        shell: bash
         run: |
           : "${GH_TOKEN:?Set STABLE_TAG_TOKEN in the stable environment}"
-          # Attribute the tag to the owner without exposing a private email.
-          # Link the annotation to the validation run. This is a lookup
-          # hint only. The push workflow verifies the run through GitHub.
-          message=$(printf 'Release %s\n\nValidation-run: %s' "$TAG" "$GITHUB_RUN_ID")
-          tag_sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
-            -f "tag=$TAG" -f "message=$message" \
-            -f "object=$SHA" -f type=commit \
-            -f "tagger[name]=$GITHUB_ACTOR" \
-            -f "tagger[email]=$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
-            --jq .sha)
-          # Point at the annotation, not its commit. POST never moves a tag.
-          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=refs/tags/$TAG" -f "sha=$tag_sha" --jq .ref
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push origin "refs/tags/$TAG:refs/tags/$TAG"
           echo "Created $TAG at $SHA. Follow Stable release for publication." >> "$GITHUB_STEP_SUMMARY"
+
+      # Report GitHub's verdict separately from local verification. Once
+      # the tag exists, never retry the push to change its badge.
+      - name: Report GitHub signature verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          object=$(git rev-parse "refs/tags/$TAG")
+          reason=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" \
+            --jq '.verification.reason') || reason=unavailable
+          echo "GitHub tag signature status: $reason" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$reason" != valid ]]; then
+            echo "::warning::GitHub has not confirmed the tag signature ($reason)."
+          fi

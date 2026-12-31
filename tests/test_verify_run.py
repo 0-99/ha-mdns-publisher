@@ -13,9 +13,10 @@ class VerificationTests(unittest.TestCase):
     def setUp(self):
         self.ref = {"object": {"type": "tag", "sha": "annotation"}}
         self.tag = {"object": {"type": "commit", "sha": "abc"}, "tag": "v1.2.3",
-                    "message": "Release v1.2.3\n\nValidation-run: 42"}
+                    "verification": {"verified": True},
+                    "message": "Release v1.2.3\n\nTriggered-by: @test-owner\nValidation-run: 42"}
         self.run = {"event": "workflow_dispatch", "path": ".github/workflows/stable.yml",
-                    "actor": {"id": 123}, "run_attempt": 1, "head_branch": "main",
+                    "actor": {"id": 123, "login": "test-owner"}, "run_attempt": 1, "head_branch": "main",
                     "head_repository": {"full_name": "owner/repo"}}
         self.gate = {"name": "checks / Validate abc", "conclusion": "success"}
         self.create = {"name": "Tag v1.2.3 at abc", "status": "in_progress"}
@@ -33,12 +34,20 @@ class VerificationTests(unittest.TestCase):
     def test_completed_gate_before_tag_push(self):
         self.assertTrue(self.check())
         self.assertTrue(self.check(create={"status": "completed"}))
+        signed = self.tag["message"] + "\n-----BEGIN SSH SIGNATURE-----\n...\n-----END SSH SIGNATURE-----\n"
+        self.assertTrue(self.check(tag={"message": signed}))
+
+    def test_require_verified_signature_and_matching_caller(self):
+        self.assertFalse(self.check(tag={"verification": {"verified": False}}))
+        self.assertFalse(self.check(tag={"verification": {}}))
+        self.assertFalse(self.check(tag={"message": self.tag["message"].replace("@test-owner", "@other")}))
+        self.assertFalse(self.check(tag={"message": "Release v1.2.3\n\nValidation-run: 42"}))
 
     def test_direct_or_moved_tags_require_tests(self):
         self.assertFalse(self.check(ref={"object": {"type": "commit"}}))
         self.assertFalse(self.check(tag={"message": "Release v1.2.3"}))
         self.assertFalse(self.check(tag={"object": {"type": "commit", "sha": "other"}}))
-        self.assertFalse(self.check(tag={"message": "Release v1.2.3\n\nValidation-run: ../jobs"}))
+        self.assertFalse(self.check(tag={"message": self.tag["message"].replace("42", "../jobs")}))
 
     def test_wrong_workflow_or_caller_requires_tests(self):
         for delta in ({"actor": {"id": 456}}, {"run_attempt": 2}, {"head_branch": "feature"},
