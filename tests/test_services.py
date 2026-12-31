@@ -20,6 +20,32 @@ class TestServices(unittest.IsolatedAsyncioTestCase):
         self.saved = []
         self.pub = Publisher(AsyncMock(), ["192.0.2.1"], self.saved.append)
 
+    async def test_equivalent_ipv6_spellings(self):
+        canonical = "2001:db8::1"
+        variants = {
+            "leading zeros": "2001:0db8::1",
+            "uppercase": "2001:DB8::1",
+            "fully expanded": "2001:0db8:0000:0000:0000:0000:0000:0001",
+            "uncompressed": "2001:db8:0:0:0:0:0:1",
+            "mixed case": "2001:Db8::1",
+            "surrounding whitespace": "  2001:db8::1  ",
+        }
+        for label, variant in variants.items():
+            with self.subTest(spelling=label):
+                saved = []
+                pub = Publisher(AsyncMock(), [], saved.append)
+                # Put the variant first so keeping the first raw string cannot pass.
+                await pub.change(
+                    "publish",
+                    {**BASE, "target": "ip", "address": [variant, canonical]},
+                )
+                self.assertEqual(saved[-1]["demo"]["address"], canonical)
+                self.assertEqual(pub.active["demo"].parsed_addresses(), [canonical])
+                # Changing only the spelling must not trigger a network update.
+                await pub.change("update", {"id": "demo", "address": variant})
+                pub.zc.async_update_service.assert_not_awaited()
+                self.assertEqual(len(saved), 1)
+
     async def test_multiple_addresses(self):
         ips = ["192.0.2.1", "192.0.2.2", *(f"2001:db8::{i}" for i in range(1, 9))]
         await self.pub.change(
