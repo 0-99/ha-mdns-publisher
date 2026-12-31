@@ -1,18 +1,15 @@
-# These selectors configure the action editor. The Python schemas validate
-# calls from both the editor and automations. Labels live in translations/.
+# &service_id names a field definition. *service_id reuses that entire field,
+# including its selector and whether it is required. Labels live in translations/.
 publish:
   fields:
-    # This local identifier is reused by update and remove.
-    id:
+    id: &service_id
       required: true
-      selector: &id001
+      selector:
         text: {}
-    # The instance name is visible to clients browsing the LAN.
     name:
       required: true
       selector:
         text: {}
-    # Include the transport and local domain, for example _http._tcp.local.
     type:
       required: true
       selector:
@@ -21,27 +18,138 @@ publish:
       required: true
       selector:
         number:
+          mode: box
           min: 1
           max: 65535
-          mode: box
-    # TXT keys and values are strings. Quote numbers and booleans in YAML.
-    properties:
+    enabled: &enabled
       required: false
-      selector: &id002
+      selector:
+        boolean: {}
+    # Only creation determines whether a service survives reloads.
+    persistent:
+      required: false
+      selector:
+        boolean: {}
+    target: &target
+      required: false
+      selector:
+        select:
+          options:
+          - local
+          - ip
+          - entity
+          - dns
+    # One row per address. IPv4 and IPv6 can share a service.
+    address: &address
+      required: false
+      selector:
+        text:
+          multiple: true
+    hostname: &hostname
+      required: false
+      selector:
+        text: {}
+    auto_refresh: &auto_refresh
+      required: false
+      selector:
+        boolean: {}
+    address_entity: &address_entity
+      required: false
+      selector:
+        entity: {}
+    attribute: &attribute
+      required: false
+      selector:
+        text: {}
+    condition: &condition
+      required: false
+      selector:
+        select:
+          options:
+          - always
+          - state
+          - template
+    condition_entity: &condition_entity
+      required: false
+      selector:
+        entity: {}
+    condition_state: &condition_state
+      required: false
+      selector:
+        text: {}
+    condition_template: &condition_template
+      required: false
+      selector:
+        text: {}
+    properties: &properties
+      required: false
+      selector:
         object: {}
-# Merge TXT fields by ID. Changing the port, name or type requires
-# removing and publishing the service again.
+    # Store template source separately from the rendered TXT values.
+    templates: &templates
+      required: false
+      selector:
+        object: {}
+    duration: &duration
+      required: false
+      selector:
+        number:
+          mode: box
+          min: 0
+          max: 2147483647
+    on_expiry: &on_expiry
+      required: false
+      selector:
+        select:
+          options:
+          - disable
+          - delete
+# Omitted settings remain unchanged. TXT maps merge by key.
 update:
   fields:
-    id:
-      required: true
-      selector: *id001
-    properties:
-      required: true
-      selector: *id002
-# Withdraw this advertisement and discard its saved definition.
+    id: *service_id
+    name:
+      required: false
+      selector:
+        text: {}
+    type:
+      required: false
+      selector:
+        text: {}
+    port:
+      required: false
+      selector:
+        number:
+          mode: box
+          min: 1
+          max: 65535
+    enabled: *enabled
+    target: *target
+    address: *address
+    hostname: *hostname
+    auto_refresh: *auto_refresh
+    address_entity: *address_entity
+    attribute: *attribute
+    condition: *condition
+    condition_entity: *condition_entity
+    condition_state: *condition_state
+    condition_template: *condition_template
+    properties: *properties
+    # Store template source separately from the rendered TXT values.
+    templates: *templates
+    duration: *duration
+    on_expiry: *on_expiry
 remove:
   fields:
-    id:
-      required: true
-      selector: *id001
+    id: *service_id
+enable:
+  fields:
+    id: *service_id
+disable:
+  fields:
+    id: *service_id
+refresh:
+  fields:
+    id: *service_id
+# Response support is declared by the Python service registration.
+list: {}

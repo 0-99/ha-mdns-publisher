@@ -3,6 +3,8 @@
 import asyncio
 import logging
 import re
+import time
+from ipaddress import ip_address
 from uuid import uuid4
 
 from zeroconf.asyncio import AsyncServiceInfo
@@ -39,21 +41,149 @@ def validate(record):
         raise ValueError("TXT data exceeds 1200 bytes")
 
 
+def address(value):
+    """Only announce usable unicast endpoints, never scoped or wildcard IPs."""
+    if not isinstance(value, str) or "%" in value:
+        raise ValueError("Invalid address")
+    ip = ip_address(value)
+    check = getattr(ip, "ipv4_mapped", None) or ip
+    if (
+        check.is_multicast
+        or check.is_unspecified
+        or check.is_loopback
+        or str(check) == "255.255.255.255"
+    ):
+        raise ValueError("Expected a unicast address")
+    return str(ip)
+
+
+def address_list(value):
+    """Validate all endpoints before advertising any of them."""
+    if isinstance(value, str):
+        # Entity states are strings. Attributes can also hold native lists.
+        value = value.split(",")
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError("Expected at least one address")
+    # Canonicalize first so different spellings of one IPv6 address collapse.
+    return list(
+        dict.fromkeys(
+            address(item.strip() if isinstance(item, str) else item) for item in value
+        )
+    )
+
+
+def definition(data, previous=None, *, replace=False):
+    """Build a serializable definition. A form replaces fields, an action patches them."""
+    old = previous or {}
+    record = {
+        "properties": {},
+        "templates": {},
+        "enabled": True,
+        "persistent": True,
+        "target": "local",
+        "auto_refresh": True,
+        "condition": "always",
+        "duration": 0,
+        "on_expiry": "disable",
+        **({} if replace else old),
+        **data,
+    }
+    record["host"] = old.get("host") or data.get("host") or f"mdns-{uuid4().hex}.local."
+    if not replace:
+        for field in ("properties", "templates"):
+            record[field] = {**old.get(field, {}), **data.get(field, {})}
+    if not re.fullmatch(r"[a-z0-9_-]{1,64}", record["id"]):
+        raise ValueError("Invalid ID")
+    # Rendered sizes are checked again immediately before publication.
+    validate(record)
+    if record["properties"].keys() & record["templates"].keys():
+        raise ValueError("Duplicate TXT key")
+    validate(
+        {
+            **record,
+            "properties": {
+                **record["properties"],
+                **dict.fromkeys(record["templates"], ""),
+            },
+        }
+    )
+    target = record["target"]
+    for field in ("address", "hostname", "address_entity", "attribute"):
+        if target != {"address": "ip", "hostname": "dns"}.get(field, "entity"):
+            record.pop(field, None)
+    if target == "ip":
+        ips = address_list(record.get("address"))
+        # Retain the single-address storage and action response format.
+        record["address"] = ips[0] if len(ips) == 1 else ips
+    elif target == "dns":
+        name = record.get("hostname", "").lower().removesuffix(".")
+        if (
+            len(name) > 253
+            or not all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in name.split(".")
+            )
+            or name.split(".")[-1].isdigit()
+        ):
+            raise ValueError("Invalid DNS name")
+        record["hostname"] = name
+    elif target == "entity":
+        if not record.get("address_entity"):
+            raise ValueError("Missing address entity")
+    elif target != "local":
+        raise ValueError("Invalid target")
+
+    condition = record["condition"]
+    for field in ("condition_entity", "condition_state", "condition_template"):
+        if condition != ("template" if field == "condition_template" else "state"):
+            record.pop(field, None)
+    if condition == "state" and not (
+        record.get("condition_entity") and record.get("condition_state")
+    ):
+        raise ValueError("Missing condition")
+    if condition == "template" and not record.get("condition_template", "").strip():
+        raise ValueError("Missing template")
+    if condition not in ("always", "state", "template"):
+        raise ValueError("Invalid condition")
+
+    # Unrelated edits and repeated enable calls must not extend a lease.
+    record.pop("expires_at", None)
+    if record["enabled"] and record["duration"]:
+        if (
+            old.get("enabled")
+            and old.get("duration") == record["duration"]
+            and old.get("expires_at")
+        ):
+            record["expires_at"] = old["expires_at"]
+        else:
+            record["expires_at"] = time.time() + record["duration"]
+    return record
+
+
+def check_unique(record, records):
+    for key, other in records.items():
+        if key != record["id"] and (record["name"].casefold(), record["type"]) == (
+            other["name"].casefold(),
+            other["type"],
+        ):
+            raise ValueError("Instance name already exists for this type")
+
+
 class Publisher:
-    def __init__(self, zc, addresses, save):
+    """Serialize actions, event-driven changes and shutdown on the shared responder."""
+
+    def __init__(self, zc, addresses, save, runtime=None):
         self.zc = zc
         self.addresses = addresses
         self.save = save
-        # records holds the desired configuration. active contains only the
-        # registrations we own and can withdraw from the shared responder.
+        self.runtime = runtime
         self.records = {}
         self.active = {}
-        # Network calls yield control. Serialize changes with shutdown so
-        # concurrent actions cannot overwrite each other's saved snapshots.
+        self.status = {}
         self.lock = asyncio.Lock()
         self.closed = False
 
-    def info(self, record):
+    def info(self, record, addresses):
         validate(record)
         return AsyncServiceInfo(
             record["type"],
@@ -61,81 +191,135 @@ class Publisher:
             port=record["port"],
             properties=record["properties"],
             server=record["host"],
-            # Use the addresses selected at setup time. They can change
-            # across restarts even though the saved target hostname stays stable.
-            parsed_addresses=self.addresses,
+            parsed_addresses=addresses,
         )
 
     async def restore(self, records):
-        self.records = dict(records)
-        for key, record in records.items():
+        for key, data in records.items():
+            record = definition(data, data)
+            self.records[key] = record
+            self.status[key] = ("waiting", None)
+        for key in list(self.records):
+            await self.change("evaluate", {"id": key})
+
+    async def withdraw(self, key):
+        if key in self.active:
+            await self.zc.async_unregister_service(self.active[key])
+            del self.active[key]
+
+    async def apply(self, record, force):
+        key = record["id"]
+        info = None
+        status = ("disabled", None)
+        if record["enabled"]:
             try:
-                info = self.info(record)
-                # Keep the requested name on the LAN. If it is taken, leave
-                # this record inactive and continue restoring the others.
-                await self.zc.async_register_service(info, allow_name_change=False)
-                self.active[key] = info
+                if self.runtime:
+                    resolved = await self.runtime.evaluate(record, force)
+                else:
+                    resolved = (
+                        address_list(record["address"])
+                        if record["target"] == "ip"
+                        else self.addresses,
+                        record["properties"],
+                    )
+                if resolved is None:
+                    status = ("waiting", None)
+                else:
+                    addresses, properties = resolved
+                    info = self.info({**record, "properties": properties}, addresses)
+                    status = ("published", None)
+            except (ValueError, TypeError) as err:
+                # Never leave stale endpoints advertised after a failed render.
+                status = ("error", str(err))
+        if info is None:
+            await self.withdraw(key)
+            return status
+
+        old = self.active.get(key)
+        if old and old.name == info.name and old.type == info.type:
+            # Event callbacks can fire even if the derived TXT data is unchanged.
+            if (old.port, old.properties, set(old.parsed_addresses())) == (
+                info.port,
+                info.properties,
+                set(info.parsed_addresses()),
+            ):
+                return status
+            await self.zc.async_update_service(info)
+        else:
+            # Register a replacement name first so a conflict preserves the old service.
+            await self.zc.async_register_service(info, allow_name_change=False)
+            try:
+                await self.withdraw(key)
             except Exception:
-                _LOG.exception("Could not restore mDNS service %s", key)
+                await self.zc.async_unregister_service(info)
+                raise
+        self.active[key] = info
+        return status
 
     async def change(self, action, data):
         async with self.lock:
             if self.closed:
                 raise ValueError("Publisher is unloading")
             key = data["id"]
-            # Stage changes in a new mapping. Replace nested records rather than
-            # mutating them, so a failed network operation leaves saved data intact.
-            records = self.records.copy()
-            if action == "publish":
-                if key in records:
-                    raise ValueError("ID already exists")
-                # Give each service a stable SRV target independent of its display
-                # name. Persist it so a reload does not generate another hostname.
-                record = {**data, "host": f"mdns-{uuid4().hex}.local."}
-                info = self.info(record)
-                # Check saved names too, including services that failed to restore.
-                if any(info.name.casefold() == (r["name"] + "." + r["type"]).casefold()
-                       for r in records.values()):
-                    raise ValueError("Instance name already exists for this type")
-                await self.zc.async_register_service(info, allow_name_change=False)
-                records[key] = record
-                self.active[key] = info
-            elif key not in records:
+            old = self.records.get(key)
+            if action == "publish" and old:
+                raise ValueError("ID already exists")
+            if not old and action not in ("publish", "sync"):
+                if action == "evaluate":
+                    return
                 raise ValueError("Unknown ID")
-            elif action == "update":
-                old = records[key]
-                # Patch only the supplied TXT keys. Validate the merged record
-                # because the combined payload may exceed the size budget.
-                props = {**old["properties"], **data["properties"]}
-                records[key] = {**old, "properties": props}
-                info = self.info(records[key])
-                if key in self.active:
-                    await self.zc.async_update_service(info)
-                else:
-                    # Retry a saved service whose registration failed at startup.
-                    await self.zc.async_register_service(info, allow_name_change=False)
-                self.active[key] = info
-            elif action == "remove":
-                if key in self.active:
-                    # Keep the handle until withdrawal succeeds so the caller can retry.
-                    await self.zc.async_unregister_service(self.active[key])
-                    del self.active[key]
-                # An inactive record can still be removed from persistent storage.
-                del records[key]
+            if action == "sync":
+                # A UI edit is authoritative, including its original deadline.
+                record = definition(data, data)
+            elif action in ("update", "publish", "enable", "disable"):
+                if action in ("enable", "disable"):
+                    data = {"enabled": action == "enable"}
+                record = definition(data, old)
+            elif action in ("refresh", "evaluate", "remove"):
+                record = old
             else:
                 raise ValueError("Unknown action")
-            self.records = records
-            self.save(records)
+            check_unique(record, self.records)
+            if self.runtime and action in ("publish", "update"):
+                self.runtime.validate(record)
+            if record.get("expires_at", float("inf")) <= time.time():
+                if record["on_expiry"] == "delete":
+                    action = "remove"
+                else:
+                    record = definition({"enabled": False}, record)
+            if action == "remove":
+                await self.withdraw(key)
+                self.records.pop(key, None)
+                self.status.pop(key, None)
+            else:
+                try:
+                    status = await self.apply(record, action == "refresh")
+                except Exception as err:
+                    if action not in ("evaluate", "sync", "refresh"):
+                        raise
+                    _LOG.exception("Could not reconcile mDNS service %s", key)
+                    # An authoritative edit or event has invalidated the old
+                    # endpoint. Do not keep advertising it after an update failure.
+                    await self.withdraw(key)
+                    status = ("error", type(err).__name__)
+                self.records[key] = record
+                self.status[key] = status
+            if old != self.records.get(key) and (
+                record["persistent"] or (old and old["persistent"])
+            ):
+                self.save({k: r for k, r in self.records.items() if r["persistent"]})
+            if self.runtime:
+                self.runtime.changed(key, old)
 
     async def close(self):
         async with self.lock:
-            # Reject queued actions before withdrawing our registrations.
-            # Keep saved definitions for the next setup and leave HA's shared
-            # Zeroconf instance running for other integrations.
+            if self.closed:
+                return
             self.closed = True
-            for key, info in list(self.active.items()):
+            if self.runtime:
+                await self.runtime.close()
+            for key in list(self.active):
                 try:
-                    await self.zc.async_unregister_service(info)
-                    del self.active[key]
-                except Exception:
+                    await self.withdraw(key)
+                except Exception:  # noqa: BLE001 - isolate failures between services
                     _LOG.exception("Could not unregister %s", key)
