@@ -148,6 +148,5 @@ disable:
 refresh:
   fields:
     id: *id001
-list:
-  response:
-    optional: false
+# Response support is declared by the Python service registration.
+list: {}

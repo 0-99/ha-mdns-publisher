@@ -12,6 +12,7 @@ if find_spec("homeassistant"):
     from homeassistant.exceptions import Unauthorized
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers.storage import Store
 
     from custom_components import mdns_publisher as integration
     from custom_components.mdns_publisher.config_flow import ServiceFlow
@@ -26,6 +27,8 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         hass = self.hass = HomeAssistant(directory.name)
         loader.async_setup(hass)
         hass.config_entries = config_entries.ConfigEntries(hass, {})
+        # Start each in-memory registry empty without scheduling disk I/O.
+        self.enterContext(patch.object(Store, "async_load", return_value=None))
         await hass.config_entries.async_initialize()
         # Keep real registry mutations, but never schedule writes after test teardown.
         self.enterContext(patch.object(hass.config_entries, "_async_schedule_save"))
