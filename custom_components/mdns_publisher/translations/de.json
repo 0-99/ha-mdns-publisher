@@ -25,7 +25,7 @@
         },
         "type": {
           "name": "Diensttyp",
-          "description": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local."
+          "description": "Vorschlag wählen oder eigenen Typ eingeben, z. B. _demo._udp.local. Der letzte Punkt gehört zum Typ. Die Portangabe im Vorschlag dient nur als Hinweis."
         },
         "port": {
           "name": "Port",
@@ -111,7 +111,7 @@
         },
         "type": {
           "name": "Diensttyp",
-          "description": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local."
+          "description": "Vorschlag wählen oder eigenen Typ eingeben, z. B. _demo._udp.local. Der letzte Punkt gehört zum Typ. Die Portangabe im Vorschlag dient nur als Hinweis."
         },
         "port": {
           "name": "Port",
@@ -247,12 +247,11 @@
       "step": {
         "basics": {
           "title": "Dienst · Schritt 1 von 2",
-          "description": "Im nächsten Schritt folgen Adresse, Bedingungen und TXT-Werte. Hier wird noch nichts gespeichert.",
+          "description": "Im nächsten Schritt folgen Port, Adresse, Bedingungen und TXT-Werte. Hier wird noch nichts gespeichert.",
           "data": {
             "id": "Dienst-ID",
             "name": "Instanzname",
             "type": "Diensttyp",
-            "port": "Port",
             "target": "Adressquelle",
             "condition": "Bedingung",
             "enabled": "Aktiviert"
@@ -260,8 +259,7 @@
           "data_description": {
             "id": "Feste ID für Automationen aus a–z, Ziffern, Unterstrichen oder Bindestrichen. Sie lässt sich später nicht ändern.",
             "name": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte.",
-            "type": "Protokoll und Schlusspunkt angeben, zum Beispiel _https._tcp.local.",
-            "port": "Port, auf dem der Dienst bereits erreichbar ist, zum Beispiel 443 für HTTPS.",
+            "type": "Vorschlag wählen oder eigenen Typ eingeben, z. B. _demo._udp.local. Der letzte Punkt gehört zum Typ.",
             "target": "Wähle die Quelle der IP-Adressen. Die Details folgen im nächsten Schritt.",
             "condition": "Wann soll der Dienst sichtbar sein? Entität oder Vorlage legst du im nächsten Schritt fest.",
             "enabled": "Ausschalten zieht die Ankündigung zurück und behält die Einstellungen."
@@ -271,6 +269,7 @@
           "title": "Veröffentlichung · Schritt 2 von 2",
           "description": "Gib TXT-Werte und Vorlagen als getrennte Schlüssel-Wert-Paare ein. Veröffentliche keine Geheimnisse.",
           "data": {
+            "port": "Port",
             "address": "IP-Adressen (IPv4 und IPv6)",
             "hostname": "DNS-Hostname",
             "auto_refresh": "DNS automatisch aktualisieren",
@@ -286,6 +285,7 @@
             "web_path": "Pfad"
           },
           "data_description": {
+            "port": "Prüfe den tatsächlichen Port des Dienstes. Bei neuen Diensten kannst du den vorgeschlagenen Port ändern.",
             "address": "Eine IPv4- oder IPv6-Adresse pro Zeile. Die neue Liste ersetzt alle bisherigen Adressen.",
             "hostname": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende.",
             "auto_refresh": "DNS-Antwort gemäß TTL und Integrationseinstellungen erneuern. Andernfalls die Aktion zum Aktualisieren verwenden.",
@@ -315,7 +315,7 @@
       "error": {
         "duplicate": "ID bereits vergeben.",
         "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein.",
-        "duplicate_path": "Gib path nur einmal an, im Feld Pfad, in den statischen TXT-Werten oder in den TXT-Vorlagen."
+        "duplicate_path": "Pfad mehrfach angegeben. Entferne den doppelten Eintrag vor dem Speichern."
       },
       "abort": {
         "changed": "Dienst wurde geändert. Bitte erneut beginnen.",

@@ -223,3 +223,50 @@ class TestDNS(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(
                 self.cache.timers or self.cache.manual or self.cache.answers
             )
+
+
+class TestTxt(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.saved = []
+        self.pub = Publisher(AsyncMock(), ["192.0.2.1"], self.saved.append)
+
+    async def test_wire_bytes(self):
+        props = {
+            "ID": "Grüße 😀",
+            " ID": "大小写",
+            "ID ": "é",
+            "I D": "e\u0301",
+            " ": "a=b",
+            "longer-than-nine": "/Docs/",
+        }
+        await self.pub.change("publish", {**BASE, "properties": props})
+        expected = [f"{k}={v}".encode() for k, v in props.items()]
+        self.assertEqual(
+            self.pub.active["demo"].text,
+            b"".join(bytes([len(item)]) + item for item in expected),
+        )
+        self.assertEqual(self.saved[0]["demo"]["properties"], props)
+
+    def test_key_rules(self):
+        for key in ("", "İ", "ı", "ä", "😀", "bad=key", "\t", "\x1f", "\x7f"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                definition({**BASE, "properties": {key: "ok"}})
+        for extra in (
+            {"properties": {"ID": "1", "id": "2"}},
+            {"templates": {"id": "2"}},
+            {"templates": {"ID": "2"}},
+        ):
+            with self.assertRaises(ValueError):
+                definition({**BASE, "properties": {"ID": "1"}, **extra})
+
+    async def test_utf8_boundary_and_failed_update(self):
+        # The key and separator consume two bytes, leaving 253 for the value.
+        good = "😀" * 63 + "a"
+        await self.pub.change("publish", {**BASE, "properties": {"k": good}})
+        self.assertEqual(self.pub.active["demo"].text[0], 255)
+        with self.assertRaisesRegex(ValueError, "255"):
+            await self.pub.change(
+                "update", {"id": "demo", "properties": {"k": "😀" * 63 + "ä"}}
+            )
+        self.assertEqual(self.pub.active["demo"].properties[b"k"], good.encode())
+        self.assertEqual(len(self.saved), 1)

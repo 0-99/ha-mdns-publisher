@@ -12,8 +12,25 @@ publish:
         text: {}
     type:
       required: true
-      selector:
-        text: {}
+      # Keep the editor suggestions in sync with SERVICE_PORTS.
+      selector: &service_type_selector
+        select:
+          custom_value: true
+          options:
+            - label: "HTTP · _http._tcp.local. · 80"
+              value: _http._tcp.local.
+            - label: "HTTPS · _https._tcp.local. · 443"
+              value: _https._tcp.local.
+            - label: "SMB · _smb._tcp.local. · 445"
+              value: _smb._tcp.local.
+            - label: "MQTT · _mqtt._tcp.local. · 1883"
+              value: _mqtt._tcp.local.
+            - label: "SSH · _ssh._tcp.local. · 22"
+              value: _ssh._tcp.local.
+            - label: "SFTP · _sftp-ssh._tcp.local. · 22"
+              value: _sftp-ssh._tcp.local.
+            - label: "IPP · _ipp._tcp.local. · 631"
+              value: _ipp._tcp.local.
     port:
       required: true
       selector:
@@ -117,8 +134,7 @@ update:
         text: {}
     type:
       required: false
-      selector:
-        text: {}
+      selector: *service_type_selector
     port:
       required: false
       selector:

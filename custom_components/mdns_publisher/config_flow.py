@@ -6,10 +6,29 @@ from homeassistant.core import callback
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
 
-from . import DOMAIN, SCHEMAS
-from .publisher import check_unique, definition
+from . import DOMAIN, ID, SCHEMAS
+from .publisher import check_unique, definition, validate_identity
 from .resolver import DEFAULTS
 from .runtime import validate_templates
+
+# Suggestions only. Custom DNS-SD types use the same validation as presets.
+SERVICE_PORTS = {
+    "_http._tcp.local.": 80,
+    "_https._tcp.local.": 443,
+    "_smb._tcp.local.": 445,
+    "_mqtt._tcp.local.": 1883,
+    "_ssh._tcp.local.": 22,
+    "_sftp-ssh._tcp.local.": 22,
+    "_ipp._tcp.local.": 631,
+}
+
+
+def service_selector():
+    options = []
+    for service, port in SERVICE_PORTS.items():
+        name = service.split(".")[0][1:].upper().removesuffix("-SSH")
+        options.append({"value": service, "label": f"{name} · {service} · {port}"})
+    return selector.SelectSelector({"options": options, "custom_value": True})
 
 
 def choice(key, options):
@@ -80,13 +99,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
             if self.previous:
                 values["id"] = self.previous.unique_id
             try:
-                values = SCHEMAS["publish"](values)
+                vol.Schema(ID)({"id": values["id"]})
+                validate_identity(values)
                 records = self.records()
                 if not self.previous and values["id"] in records:
                     errors["id"] = "duplicate"
                 else:
                     check_unique(values, records)
-                    definition({**values, "condition": "always", "target": "local"})
                     self.basics = values
                     return await self.async_step_details()
             except (ValueError, vol.Invalid):
@@ -100,10 +119,7 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 vol.Required("name", default=values.get("name", vol.UNDEFINED)): str,
                 vol.Required(
                     "type", default=values.get("type", "_http._tcp.local.")
-                ): str,
-                vol.Required(
-                    "port", default=values.get("port", vol.UNDEFINED)
-                ): vol.Coerce(int),
+                ): service_selector(),
                 vol.Required("target", default=values.get("target", "local")): choice(
                     "target", ["local", "ip", "entity", "dns"]
                 ),
@@ -211,6 +227,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 marker = vol.Required(key, default=values.get(key, default))
             fields[marker] = validator
 
+        # The second form knows the selected type. A submitted or saved
+        # port always takes precedence, even after changing the service type.
+        field(
+            "port",
+            vol.Coerce(int),
+            SERVICE_PORTS.get(self.basics["type"], vol.UNDEFINED),
+        )
         match self.basics["target"]:
             case "dns":
                 field("hostname", str)

@@ -149,7 +149,6 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
             {
                 "id": "office",
                 "name": "Office",
-                "port": 8000,
                 "target": "ip",
                 "condition": "template",
             }
@@ -206,9 +205,10 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         flow.handler = (self.entry.entry_id, "service")
         flow.context = {"source": "reconfigure", "subentry_id": item.subentry_id}
         result = await flow.async_step_reconfigure()
-        basics = result["data_schema"]({"port": 8123})
+        basics = result["data_schema"]({"type": "_https._tcp.local."})
         result = await flow.async_step_basics(basics)
-        result = await flow.async_step_details(result["data_schema"]({}))
+        self.assertEqual(result["data_schema"]({})["port"], 8080)
+        result = await flow.async_step_details(result["data_schema"]({"port": 8123}))
         self.assertEqual(result["reason"], "reconfigure_successful")
         await self.hass.async_block_till_done()
         self.assertEqual(self.pub.active["demo"].port, 8123)
@@ -245,7 +245,6 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
                         {
                             "id": "app",
                             "name": "App",
-                            "port": 443,
                             "type": "_https._tcp.local.",
                             "target": "dns",
                         }
@@ -275,7 +274,7 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         flow.context = {"source": "user"}
         result = await flow.async_step_user()
         result = await flow.async_step_basics(
-            result["data_schema"]({"id": "app", "name": "App", "port": 80})
+            result["data_schema"]({"id": "app", "name": "App"})
         )
         for field in ("properties", "templates"):
             result = await flow.async_step_details(
@@ -286,3 +285,77 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
             result["data_schema"]({"templates": {"path": "{{ '/docs/' }}"}})
         )
         self.assertIn("path", result["data"]["templates"])
+
+    async def test_service_choices(self):
+        from pathlib import Path
+
+        import voluptuous as vol
+        import yaml
+
+        from custom_components.mdns_publisher.config_flow import service_selector
+
+        suggestions = service_selector().config
+        services = yaml.safe_load(
+            Path(integration.__file__).with_name("services.yaml").read_text()
+        )
+        for action in ("publish", "update"):
+            select = services[action]["fields"]["type"]["selector"]["select"]
+            self.assertTrue(select["custom_value"])
+            self.assertEqual(select["options"], suggestions["options"])
+        expected = {
+            "http": 80,
+            "https": 443,
+            "smb": 445,
+            "mqtt": 1883,
+            "ssh": 22,
+            "sftp-ssh": 22,
+            "ipp": 631,
+        }
+        types = {f"_{kind}._tcp.local.": port for kind, port in expected.items()}
+        self.assertEqual(set(types), {s["value"] for s in suggestions["options"]})
+        for service, port in {
+            **types,
+            "_demo._tcp.local.": None,
+            "_demo._udp.local.": None,
+        }.items():
+            with self.subTest(service=service):
+                flow = ServiceFlow()
+                flow.hass = self.hass
+                flow.handler = (self.entry.entry_id, "service")
+                flow.context = {"source": "user"}
+                result = await flow.async_step_user()
+                basics = result["data_schema"](
+                    {"id": "test", "name": "Test", "type": service}
+                )
+                form = await flow.async_step_basics(basics)
+                schema = form["data_schema"]
+                if port is None:
+                    with self.assertRaises(vol.Invalid):
+                        schema({})
+                else:
+                    self.assertEqual(schema({})["port"], port)
+                self.assertEqual(
+                    "web_path" in schema.schema,
+                    service in ("_http._tcp.local.", "_https._tcp.local."),
+                )
+                bad = await flow.async_step_details(
+                    schema({"port": 9001, "properties": {"x": "1", "X": "2"}})
+                )
+                self.assertEqual(bad["data_schema"]({})["port"], 9001)
+                result = await flow.async_step_details(schema({"port": 9001}))
+                self.assertEqual(result["data"]["port"], 9001)
+                self.assertEqual(result["data"]["type"], service)
+
+    async def test_oversize_template_withdraws_and_recovers(self):
+        self.hass.states.async_set("sensor.value", "ä" * 126 + "A")
+        await self.call(
+            "update", id="demo", templates={"k": "{{ states('sensor.value') }}"}
+        )
+        self.assertIn("demo", self.pub.active)
+        self.hass.states.async_set("sensor.value", "ä" * 127)
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.pub.status["demo"][0], "error")
+        self.assertNotIn("demo", self.pub.active)
+        self.hass.states.async_set("sensor.value", "Ä")
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.pub.active["demo"].properties[b"k"], "Ä".encode())

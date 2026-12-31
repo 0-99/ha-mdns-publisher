@@ -12,7 +12,7 @@ from zeroconf.asyncio import AsyncServiceInfo
 _LOG = logging.getLogger(__name__)
 
 
-def validate(record):
+def validate_identity(record):
     # Use a single unescaped instance label. The DNS limit counts UTF-8
     # bytes, so a valid character count can still exceed the wire limit.
     name = record["name"]
@@ -20,19 +20,25 @@ def validate(record):
         raise ValueError("Use one nonempty instance label of at most 63 bytes")
     if not re.fullmatch(r"_[a-z0-9-]{1,15}\._(?:tcp|udp)\.local\.", record["type"]):
         raise ValueError("Expected _service._tcp.local. or _service._udp.local.")
+
+
+def validate(record):
+    validate_identity(record)
     if not 1 <= record["port"] <= 65535:
         raise ValueError("Invalid port")
     size = 0
     keys = set()
     for key, value in record["properties"].items():
-        # The two ASCII ranges skip "=" because it separates key and value.
-        # DNS-SD compares keys without regard to case (RFC 6763, section 6).
-        if not re.fullmatch(r"[!-<>-~]+", key) or key.lower() in keys:
+        # RFC 6763 §6.4: printable US-ASCII except "=". Spaces are significant.
+        # Validate before lowercasing so comparison only folds ASCII A-Z.
+        if not re.fullmatch(r"[\x20-\x3c\x3e-\x7e]+", key) or key.lower() in keys:
             raise ValueError("Use unique printable ASCII TXT keys without '='")
         keys.add(key.lower())
+        # RFC 6763 §6.5 permits arbitrary bytes. This integration carries
+        # text as UTF-8 without normalizing or changing its capitalization.
         # Include the "=" in the payload. Each TXT string has a separate
         # one-byte length prefix, counted only toward the total below.
-        length = len(key) + 1 + len(value.encode())
+        length = len(key) + 1 + len(value.encode("utf-8"))
         if length > 255:
             raise ValueError("TXT item exceeds 255 bytes")
         size += length + 1

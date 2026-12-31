@@ -25,7 +25,7 @@
         },
         "type": {
           "name": "Service type",
-          "description": "Include the protocol and final dot, for example _https._tcp.local."
+          "description": "Choose a suggestion or enter a custom type such as _demo._udp.local. Include the final dot. Suggested ports are for reference only."
         },
         "port": {
           "name": "Port",
@@ -111,7 +111,7 @@
         },
         "type": {
           "name": "Service type",
-          "description": "Include the protocol and final dot, for example _https._tcp.local."
+          "description": "Choose a suggestion or enter a custom type such as _demo._udp.local. Include the final dot. Suggested ports are for reference only."
         },
         "port": {
           "name": "Port",
@@ -247,12 +247,11 @@
       "step": {
         "basics": {
           "title": "Service · Step 1 of 2",
-          "description": "Continue to configure the address, conditions and TXT values. Nothing is saved at this step.",
+          "description": "Continue to configure the port, address, conditions and TXT values. Nothing is saved at this step.",
           "data": {
             "id": "Service ID",
             "name": "Instance name",
             "type": "Service type",
-            "port": "Port",
             "target": "Address source",
             "condition": "Publish when",
             "enabled": "Enabled"
@@ -260,8 +259,7 @@
           "data_description": {
             "id": "Stable automation ID using a–z, digits, underscores or hyphens. You cannot change it later.",
             "name": "Name shown to devices on your network. Use a unique name without dots for this type.",
-            "type": "Include the protocol and final dot, for example _https._tcp.local.",
-            "port": "Port the service already listens on, for example 443 for HTTPS.",
+            "type": "Choose a suggestion or enter a custom type such as _demo._udp.local. Include the final dot.",
             "target": "Choose where to get the IP addresses. Enter the details in the next step.",
             "condition": "Choose when to advertise. Select the entity or enter the template in the next step.",
             "enabled": "Turn off to withdraw the service and keep its settings."
@@ -271,6 +269,7 @@
           "title": "Publication · Step 2 of 2",
           "description": "Enter TXT values and templates as separate key-value maps. Never publish secrets.",
           "data": {
+            "port": "Port",
             "address": "IP addresses (IPv4 and IPv6)",
             "hostname": "DNS hostname",
             "auto_refresh": "Refresh DNS automatically",
@@ -286,6 +285,7 @@
             "web_path": "Path"
           },
           "data_description": {
+            "port": "Check which port the service uses. You can override the suggested port for new services.",
             "address": "Enter one IPv4 or IPv6 address per row. A new list replaces all previous addresses.",
             "hostname": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup.",
             "auto_refresh": "Refresh according to DNS TTL and the integration settings. Otherwise use the refresh action.",
@@ -315,7 +315,7 @@
       "error": {
         "duplicate": "ID already in use.",
         "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type.",
-        "duplicate_path": "Define path only once, in Path, static TXT values or TXT templates."
+        "duplicate_path": "Path is defined more than once. Remove the duplicate before saving."
       },
       "abort": {
         "changed": "Service changed. Start again.",
