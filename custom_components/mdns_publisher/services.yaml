@@ -1,7 +1,8 @@
-# Shared selectors keep publish and update in sync. Labels live in translations/.
+# &service_id names a field definition. *service_id reuses that entire field,
+# including its selector and whether it is required. Labels live in translations/.
 publish:
   fields:
-    id: &id001
+    id: &service_id
       required: true
       selector:
         text: {}
@@ -20,7 +21,7 @@ publish:
           mode: box
           min: 1
           max: 65535
-    enabled: &id002
+    enabled: &enabled
       required: false
       selector:
         boolean: {}
@@ -29,7 +30,7 @@ publish:
       required: false
       selector:
         boolean: {}
-    target: &id003
+    target: &target
       required: false
       selector:
         select:
@@ -38,27 +39,27 @@ publish:
           - ip
           - entity
           - dns
-    address: &id004
+    address: &address
       required: false
       selector:
         text: {}
-    hostname: &id005
+    hostname: &hostname
       required: false
       selector:
         text: {}
-    auto_refresh: &id006
+    auto_refresh: &auto_refresh
       required: false
       selector:
         boolean: {}
-    address_entity: &id007
+    address_entity: &address_entity
       required: false
       selector:
         entity: {}
-    attribute: &id008
+    attribute: &attribute
       required: false
       selector:
         text: {}
-    condition: &id009
+    condition: &condition
       required: false
       selector:
         select:
@@ -66,35 +67,35 @@ publish:
           - always
           - state
           - template
-    condition_entity: &id010
+    condition_entity: &condition_entity
       required: false
       selector:
         entity: {}
-    condition_state: &id011
+    condition_state: &condition_state
       required: false
       selector:
         text: {}
-    condition_template: &id012
+    condition_template: &condition_template
       required: false
       selector:
         text: {}
-    properties: &id013
+    properties: &properties
       required: false
       selector:
         object: {}
     # Store template source separately from the rendered TXT values.
-    templates: &id014
+    templates: &templates
       required: false
       selector:
         object: {}
-    duration: &id015
+    duration: &duration
       required: false
       selector:
         number:
           mode: box
           min: 0
           max: 2147483647
-    on_expiry: &id016
+    on_expiry: &on_expiry
       required: false
       selector:
         select:
@@ -104,7 +105,7 @@ publish:
 # Omitted settings remain unchanged. TXT maps merge by key.
 update:
   fields:
-    id: *id001
+    id: *service_id
     name:
       required: false
       selector:
@@ -120,33 +121,33 @@ update:
           mode: box
           min: 1
           max: 65535
-    enabled: *id002
-    target: *id003
-    address: *id004
-    hostname: *id005
-    auto_refresh: *id006
-    address_entity: *id007
-    attribute: *id008
-    condition: *id009
-    condition_entity: *id010
-    condition_state: *id011
-    condition_template: *id012
-    properties: *id013
+    enabled: *enabled
+    target: *target
+    address: *address
+    hostname: *hostname
+    auto_refresh: *auto_refresh
+    address_entity: *address_entity
+    attribute: *attribute
+    condition: *condition
+    condition_entity: *condition_entity
+    condition_state: *condition_state
+    condition_template: *condition_template
+    properties: *properties
     # Store template source separately from the rendered TXT values.
-    templates: *id014
-    duration: *id015
-    on_expiry: *id016
+    templates: *templates
+    duration: *duration
+    on_expiry: *on_expiry
 remove:
   fields:
-    id: *id001
+    id: *service_id
 enable:
   fields:
-    id: *id001
+    id: *service_id
 disable:
   fields:
-    id: *id001
+    id: *service_id
 refresh:
   fields:
-    id: *id001
+    id: *service_id
 # Response support is declared by the Python service registration.
 list: {}

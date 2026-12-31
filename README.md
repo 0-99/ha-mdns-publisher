@@ -124,9 +124,13 @@ data:
   duration: 600
 ```
 
-For a fixed address use `target: ip` and `address` with an IPv4 or IPv6
-address. For `target: entity`, supply `address_entity` and optionally an
-`attribute` to use instead of its state.
+A single service can advertise both IPv4 and IPv6 addresses. With
+`target: local` (the default), Home Assistant supplies the addresses.
+With `target: dns`, the publisher looks up both A and AAAA records.
+
+For `target: ip`, enter one IPv4 or IPv6 address in `address`.
+For `target: entity`, select an `address_entity` whose state contains one
+IP address, or use `attribute` to read it from an attribute instead.
 
 ### Advertise an MQTT broker
 
