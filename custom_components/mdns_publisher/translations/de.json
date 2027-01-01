@@ -255,7 +255,7 @@
       "step": {
         "basics": {
           "title": "Dienst · Schritt 1 von 2",
-          "description": "Im nächsten Schritt folgen Port, Adresse, Bedingungen und TXT-Werte. Hier wird noch nichts gespeichert.",
+          "description": "Im nächsten Schritt folgen Port, Adresse, Bedingungen und TXT-Werte. Hier wird noch nichts gespeichert.\n\n{service_id}",
           "data": {
             "id": "Dienst-ID",
             "name": "Instanzname",
@@ -265,17 +265,18 @@
             "enabled": "Aktiviert"
           },
           "data_description": {
-            "id": "Feste ID für Automationen aus a–z, Ziffern, Unterstrichen oder Bindestrichen. Sie lässt sich später nicht ändern.",
+            "id": "Leer lassen, um die ID aus dem Instanznamen zu erzeugen. Bei Bedarf wird _2, _3 usw. angehängt. Eine eigene ID darf a–z, 0–9, _ und - enthalten. Die ID für Automationen bleibt bei Umbenennungen erhalten.",
             "name": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte.",
             "type": "Vorschlag wählen oder eigenen Typ eingeben, z. B. _demo._udp.local. Der letzte Punkt gehört zum Typ.",
-            "target": "Wähle die Quelle der IP-Adressen. Die Details folgen im nächsten Schritt.",
-            "condition": "Wann soll der Dienst sichtbar sein? Entität oder Vorlage legst du im nächsten Schritt fest.",
-            "enabled": "Ausschalten zieht die Ankündigung zurück und behält die Einstellungen."
-          }
+            "target": "Veröffentliche die Adressen von Home Assistant oder beziehe sie aus einer IP-Liste, einer Entität oder über DNS.",
+            "condition": "Ein aktivierter Dienst kann immer sichtbar sein. Du kannst die Veröffentlichung auch an einen bestimmten Entitätszustand oder an eine Vorlage knüpfen, die true zurückgibt.",
+            "enabled": "Ausgeschaltet bleibt der Dienst gespeichert und ist auch bei erfüllter Bedingung im Netzwerk unsichtbar."
+          },
+          "submit": "Weiter"
         },
         "details": {
           "title": "Veröffentlichung · Schritt 2 von 2",
-          "description": "Gib TXT-Werte und Vorlagen als getrennte Schlüssel-Wert-Paare ein. Veröffentliche keine Geheimnisse.",
+          "description": "TXT-Werte sind im Netzwerk sichtbar. Veröffentliche keine vertraulichen Daten. Beispiel für eine Vorlage: `{example}`.",
           "data": {
             "port": "Port",
             "address": "IP-Adressen (IPv4 und IPv6)",
@@ -286,12 +287,10 @@
             "condition_entity": "Entität für Bedingung",
             "condition_state": "Erforderlicher Zustand",
             "condition_template": "Wahrheitswert-Vorlage",
-            "properties": "Statische TXT-Werte",
-            "templates": "TXT-Vorlagen",
             "duration": "Dauer in Sekunden (0 für unbegrenzt)",
             "on_expiry": "Bei Ablauf",
             "web_path": "Pfad",
-            "truncation": "Kürzung je TXT-Schlüssel"
+            "txt": "TXT-Attribute"
           },
           "data_description": {
             "port": "Prüfe den tatsächlichen Port des Dienstes. Bei neuen Diensten kannst du den vorgeschlagenen Port ändern.",
@@ -303,13 +302,12 @@
             "condition_entity": "Nur veröffentlichen, wenn diese Entität den erforderlichen Zustand hat.",
             "condition_state": "Internen Zustand exakt eingeben, zum Beispiel on oder off.",
             "condition_template": "Home-Assistant-Vorlage, die für die Veröffentlichung true ergeben muss.",
-            "properties": "Öffentliche TXT-Schlüssel und Werte. Zahlen in Anführungszeichen setzen. Jeden Schlüssel nur einmal angeben.",
-            "templates": "Eine Vorlage pro TXT-Schlüssel. Das Ergebnis ist im Netzwerk sichtbar.",
             "duration": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt.",
-            "on_expiry": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft.",
-            "web_path": "Optionaler TXT-Schlüssel path, zum Beispiel /docs/. Leer lassen, wenn path in den TXT-Werten oder Vorlagen steht.",
-            "truncation": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. title: ellipsis. Nur die Veröffentlichung wird gekürzt."
-          }
+            "on_expiry": "Gilt nur für eine Dauer über 0 Sekunden. Deaktivieren erhält die Einstellungen. Löschen entfernt den Dienst dauerhaft.",
+            "web_path": "Beispiel /docs/. Leer lassen, wenn du path als TXT-Attribut angibst. Doppelte Angaben verhindern das Speichern.",
+            "txt": "Füge jeden Schlüssel nur einmal hinzu. Wähle einen festen Wert oder eine Vorlage. Ohne Auswahl bleibt die Kürzung ausgeschaltet."
+          },
+          "submit": "Speichern"
         },
         "confirm_dns": {
           "title": "DNS-Suchdomänen prüfen",
@@ -319,14 +317,28 @@
           },
           "data_description": {
             "hostname": "Achtung! Ohne Schlusspunkt können DNS-Suchdomänen das Ziel ändern. Für eine exakte Abfrage verwende „printer.example.“ mit Punkt am Ende."
-          }
+          },
+          "submit": "Speichern"
         }
       },
       "error": {
         "duplicate": "ID bereits vergeben.",
-        "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein.",
         "duplicate_path": "Pfad mehrfach angegeben. Entferne den doppelten Eintrag vor dem Speichern.",
-        "too_long": "TXT-Eintrag überschreitet 255 Bytes. Wert kürzen oder Kürzung für diesen Schlüssel erlauben."
+        "too_long": "TXT-Eintrag überschreitet 255 Bytes. Wert kürzen oder Kürzung für diesen Schlüssel erlauben.",
+        "invalid_id": "Verwende 1 bis 64 Zeichen aus a–z, 0–9, _ und -.",
+        "invalid_name": "Gib einen Namen ohne Punkte mit höchstens 63 UTF-8-Bytes ein.",
+        "duplicate_name": "Dieser Name ist für diesen Diensttyp bereits vergeben.",
+        "invalid_type": "Verwende _dienst._tcp.local. oder _dienst._udp.local. mit Schlusspunkt. Der Dienstteil erlaubt 1 bis 15 Kleinbuchstaben, Ziffern oder Bindestriche.",
+        "invalid_address": "Gib mindestens eine gültige IPv4- oder IPv6-Unicast-Adresse ein. Loopback-Adressen sind ausgeschlossen.",
+        "invalid_port": "Gib einen Port von 1 bis 65535 ein.",
+        "invalid_duration": "Gib 0 bis 2147483647 Sekunden ein.",
+        "invalid_hostname": "Gib einen gültigen DNS-Namen wie printer.example. ein.",
+        "invalid_entity": "Wähle eine gültige Entität aus.",
+        "invalid_condition_state": "Gib den erforderlichen Zustand ein.",
+        "invalid_condition_template": "Gib eine gültige Bedingungsvorlage ein.",
+        "invalid_template": "Prüfe die Syntax der TXT-Vorlagen.",
+        "invalid_txt": "Verwende für TXT-Schlüssel druckbare ASCII-Zeichen außer =.",
+        "duplicate_key": "Jeder TXT-Schlüssel darf nur einmal vorkommen. Groß- und Kleinschreibung werden ignoriert."
       },
       "abort": {
         "changed": "Dienst wurde geändert. Bitte erneut beginnen.",
@@ -337,13 +349,18 @@
   "entity": {
     "sensor": {
       "status": {
-        "name": "Veröffentlichungsstatus",
+        "name": "mDNS {instance} Status",
         "state": {
           "published": "Veröffentlicht",
           "disabled": "Deaktiviert",
           "waiting": "Wartet",
           "error": "Fehler"
         }
+      }
+    },
+    "switch": {
+      "publication": {
+        "name": "mDNS {instance} Veröffentlichung"
       }
     }
   },
@@ -367,6 +384,27 @@
       "options": {
         "disable": "Deaktivieren",
         "delete": "Löschen"
+      }
+    },
+    "txt": {
+      "fields": {
+        "key": "Schlüssel",
+        "kind": "Werttyp",
+        "value": "Wert oder Vorlage",
+        "mode": "Kürzung bei Überlänge"
+      }
+    },
+    "kind": {
+      "options": {
+        "static": "Fester Wert",
+        "template": "Vorlage"
+      }
+    },
+    "mode": {
+      "options": {
+        "none": "Nicht kürzen",
+        "truncate": "Abschneiden",
+        "ellipsis": "Mit Auslassungszeichen kürzen"
       }
     }
   }

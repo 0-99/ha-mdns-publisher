@@ -255,7 +255,7 @@
       "step": {
         "basics": {
           "title": "Service · Step 1 of 2",
-          "description": "Continue to configure the port, address, conditions and TXT values. Nothing is saved at this step.",
+          "description": "Continue to configure the port, address, conditions and TXT values. Nothing is saved at this step.\n\n{service_id}",
           "data": {
             "id": "Service ID",
             "name": "Instance name",
@@ -265,17 +265,18 @@
             "enabled": "Enabled"
           },
           "data_description": {
-            "id": "Stable automation ID using a–z, digits, underscores or hyphens. You cannot change it later.",
+            "id": "Leave blank to generate an ID from the instance name. A suffix such as _2 or _3 resolves conflicts. A custom ID may contain a–z, 0–9, _ and -. Renaming the service keeps its automation ID.",
             "name": "Name shown to devices on your network. Use a unique name without dots for this type.",
             "type": "Choose a suggestion or enter a custom type such as _demo._udp.local. Include the final dot.",
-            "target": "Choose where to get the IP addresses. Enter the details in the next step.",
-            "condition": "Choose when to advertise. Select the entity or enter the template in the next step.",
-            "enabled": "Turn off to withdraw the service and keep its settings."
-          }
+            "target": "Advertise Home Assistant’s addresses or get them from a list of IP addresses, an entity or a DNS lookup.",
+            "condition": "Advertise an enabled service continuously, while an entity has a specific state, or while a template evaluates to true.",
+            "enabled": "Turn off to keep the settings and hide the service even when its condition is met."
+          },
+          "submit": "Next"
         },
         "details": {
           "title": "Publication · Step 2 of 2",
-          "description": "Enter TXT values and templates as separate key-value maps. Never publish secrets.",
+          "description": "TXT values are visible on the network. Keep sensitive data private. Example template: `{example}`.",
           "data": {
             "port": "Port",
             "address": "IP addresses (IPv4 and IPv6)",
@@ -286,12 +287,10 @@
             "condition_entity": "Condition entity",
             "condition_state": "Required state",
             "condition_template": "Boolean template",
-            "properties": "Static TXT values",
-            "templates": "TXT templates",
             "duration": "Duration in seconds (0 for unlimited)",
             "on_expiry": "When time expires",
             "web_path": "Path",
-            "truncation": "Truncation by TXT key"
+            "txt": "TXT attributes"
           },
           "data_description": {
             "port": "Check which port the service uses. You can override the suggested port for new services.",
@@ -303,13 +302,12 @@
             "condition_entity": "Advertise only while this entity has the required state.",
             "condition_state": "Enter the exact internal state, for example on or off.",
             "condition_template": "A Home Assistant template that renders true to advertise the service.",
-            "properties": "Public TXT key-value pairs. Quote numbers as strings. Each key must appear only once.",
-            "templates": "One template per TXT key. The result is public on the network.",
             "duration": "Time from activation, including time spent waiting. Zero means no deadline.",
-            "on_expiry": "Disable keeps the settings. Delete permanently removes the service.",
-            "web_path": "Optional TXT key path, for example /docs/. Leave blank if you define path in a TXT map.",
-            "truncation": "Set none (default), truncate or ellipsis per key, e.g. title: ellipsis. Only the published value is shortened."
-          }
+            "on_expiry": "Applies only to durations above zero. Disabling keeps the settings. Deleting permanently removes the service.",
+            "web_path": "Example /docs/. Leave blank if you add path as a TXT attribute. Duplicate paths prevent saving.",
+            "txt": "Add each key once. Choose a static value or a template. Leave shortening blank to reject oversized values."
+          },
+          "submit": "Save"
         },
         "confirm_dns": {
           "title": "Check DNS search domains",
@@ -319,14 +317,28 @@
           },
           "data_description": {
             "hostname": "Caution! Without a final dot, DNS search domains may change the destination. Use printer.example. for an exact lookup."
-          }
+          },
+          "submit": "Save"
         }
       },
       "error": {
         "duplicate": "ID already in use.",
-        "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type.",
         "duplicate_path": "Path is defined more than once. Remove the duplicate before saving.",
-        "too_long": "TXT item exceeds 255 bytes. Shorten the value or allow truncation for that key."
+        "too_long": "TXT item exceeds 255 bytes. Shorten the value or allow truncation for that key.",
+        "invalid_id": "Use 1 to 64 characters from a–z, 0–9, _ and -.",
+        "invalid_name": "Enter a name without dots using at most 63 UTF-8 bytes.",
+        "duplicate_name": "This name is already in use for this service type.",
+        "invalid_type": "Use _service._tcp.local. or _service._udp.local. including the final dot. Use 1 to 15 lowercase letters, digits or hyphens for the service label.",
+        "invalid_address": "Enter one or more valid IPv4 or IPv6 unicast addresses. Loopback addresses are excluded.",
+        "invalid_port": "Enter a port from 1 to 65535.",
+        "invalid_duration": "Enter 0 to 2147483647 seconds.",
+        "invalid_hostname": "Enter a valid DNS hostname such as printer.example.",
+        "invalid_entity": "Select a valid entity.",
+        "invalid_condition_state": "Enter the required state.",
+        "invalid_condition_template": "Enter a valid condition template.",
+        "invalid_template": "Check the syntax of the TXT templates.",
+        "invalid_txt": "Use printable ASCII characters other than = for TXT keys.",
+        "duplicate_key": "Use each TXT key once. Key matching ignores ASCII case."
       },
       "abort": {
         "changed": "Service changed. Start again.",
@@ -337,13 +349,18 @@
   "entity": {
     "sensor": {
       "status": {
-        "name": "Publication status",
+        "name": "mDNS {instance} status",
         "state": {
           "published": "Published",
           "disabled": "Disabled",
           "waiting": "Waiting",
           "error": "Error"
         }
+      }
+    },
+    "switch": {
+      "publication": {
+        "name": "mDNS {instance} publication"
       }
     }
   },
@@ -367,6 +384,27 @@
       "options": {
         "disable": "Disable",
         "delete": "Delete"
+      }
+    },
+    "txt": {
+      "fields": {
+        "key": "Key",
+        "kind": "Value type",
+        "value": "Value or template",
+        "mode": "Shortening for oversized values"
+      }
+    },
+    "kind": {
+      "options": {
+        "static": "Static value",
+        "template": "Template"
+      }
+    },
+    "mode": {
+      "options": {
+        "none": "Do not shorten",
+        "truncate": "Truncate",
+        "ellipsis": "Shorten with an ellipsis"
       }
     }
   }

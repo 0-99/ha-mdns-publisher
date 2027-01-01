@@ -5,6 +5,7 @@ from homeassistant.helpers.entity import Entity
 
 
 class ServiceEntity(Entity):
+    _attr_has_entity_name = True
     _attr_should_poll = False
 
     def __init__(self, runtime, key):
@@ -16,7 +17,12 @@ class ServiceEntity(Entity):
         # Temporary services must not leave entity registry rows behind.
         if self.record["persistent"]:
             self._attr_unique_id = f"{runtime.entry.entry_id}_{key}"
-        self._attr_name = f"mDNS {self.record['name']}"
+        self._attr_translation_placeholders = {"instance": self.record["name"]}
+
+    @property
+    def suggested_object_id(self):
+        # Keep the existing ID convention independent of the localized role.
+        return f"mDNS {self.record['name']}"
 
     @property
     def extra_state_attributes(self):
@@ -58,7 +64,9 @@ def setup_entities(entry, add, platform, cls):
         if (entity.record, entity.status, entity.txt) != (record, status, txt):
             entity.txt = txt
             entity.record, entity.status = record, status
-            entity._attr_name = f"mDNS {record['name']}"
+            entity._attr_translation_placeholders = {"instance": record["name"]}
+            # HA caches the translated name across state writes.
+            entity.__dict__.pop("name", None)
             if entity.hass:
                 entity.async_write_ha_state()
 

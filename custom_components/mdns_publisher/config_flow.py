@@ -5,9 +5,16 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
+from homeassistant.util import slugify
 
 from . import DOMAIN, ID, SCHEMAS
-from .publisher import TxtTooLong, check_unique, definition, validate_identity
+from .publisher import (
+    FieldError,
+    TxtTooLong,
+    check_unique,
+    definition,
+    validate_identity,
+)
 from .resolver import DEFAULTS
 from .runtime import validate_templates
 
@@ -33,6 +40,90 @@ def service_selector():
 
 def choice(key, options):
     return selector.SelectSelector({"options": options, "translation_key": key})
+
+
+def service_id(name, records):
+    """Keep the numeric suffix inside the action schema's 64-character limit."""
+    base = slugify(name)
+    candidate = base[:64]
+    number = 1
+    while candidate in records:
+        number += 1
+        suffix = f"_{number}"
+        candidate = base[: 64 - len(suffix)] + suffix
+    return candidate
+
+
+def txt_selector():
+    # Core builds a new selector from each nested configuration on submission.
+    # Use plain dictionaries here so validation works on the minimum HA version.
+    return selector.ObjectSelector(
+        {
+            "multiple": True,
+            "translation_key": "txt",
+            "label_field": "key",
+            "fields": {
+                "key": {"selector": {"text": {}}, "required": True},
+                "kind": {
+                    "selector": {
+                        "select": {
+                            "options": ["static", "template"],
+                            "translation_key": "kind",
+                        }
+                    },
+                    "required": True,
+                },
+                "value": {"selector": {"text": {"multiline": True}}},
+                "mode": {
+                    "selector": {
+                        "select": {
+                            "options": ["none", "truncate", "ellipsis"],
+                            "translation_key": "mode",
+                        }
+                    }
+                },
+            },
+        }
+    )
+
+
+def txt_rows(record):
+    """Expose the stored action maps together, retaining original key spelling."""
+    rules = record.get("truncation", {})
+    return [
+        {
+            "key": key,
+            "kind": kind,
+            "value": value,
+            "mode": rules.get(key.lower(), "none"),
+        }
+        for source, kind in (("properties", "static"), ("templates", "template"))
+        for key, value in record.get(source, {}).items()
+    ]
+
+
+def unpack_txt(details):
+    """Detect duplicates before collapsing the rows into dictionaries."""
+    path = details.pop("web_path", "")
+    rows = details.pop("txt", [])
+    if isinstance(rows, dict):
+        rows = [rows]
+    seen = set()
+    if path:
+        details["properties"] = {"path": path}
+    for row in rows:
+        key = row["key"]
+        folded = key.lower()
+        if path and folded == "path":
+            return {"web_path": "duplicate_path"}
+        if folded in seen:
+            return {"txt": "duplicate_key"}
+        seen.add(folded)
+        target = "templates" if row["kind"] == "template" else "properties"
+        details.setdefault(target, {})[key] = row.get("value", "")
+        if row.get("mode", "none") != "none":
+            details.setdefault("truncation", {})[folded] = row["mode"]
+    return {}
 
 
 class PublisherFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -96,24 +187,28 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
         errors = {}
         if user_input is not None:
             values = dict(user_input)
+            records = self.records()
             if self.previous:
                 values["id"] = self.previous.unique_id
+            elif not values.get("id"):
+                values["id"] = service_id(values["name"], records)
             try:
                 vol.Schema(ID)({"id": values["id"]})
                 validate_identity(values)
-                records = self.records()
                 if not self.previous and values["id"] in records:
                     errors["id"] = "duplicate"
                 else:
                     check_unique(values, records)
                     self.basics = values
                     return await self.async_step_details()
-            except (ValueError, vol.Invalid):
-                errors["base"] = "invalid"
+            except vol.Invalid:
+                errors["id"] = "invalid_id"
+            except FieldError as err:
+                errors[err.field] = "invalid_" + err.field
+            except ValueError:
+                errors["name"] = "duplicate_name"
         values = {**old, **(user_input or {})}
         fields = {}
-        if not self.previous:
-            fields[vol.Required("id", default=values.get("id", vol.UNDEFINED))] = str
         fields.update(
             {
                 vol.Required("name", default=values.get("name", vol.UNDEFINED)): str,
@@ -129,8 +224,22 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 vol.Required("enabled", default=values.get("enabled", True)): bool,
             }
         )
+        if not self.previous:
+            fields[
+                vol.Optional(
+                    "id", description={"suggested_value": values.get("id", "")}
+                )
+            ] = str
         return self.async_show_form(
-            step_id="basics", data_schema=vol.Schema(fields), errors=errors
+            step_id="basics",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            last_step=False,
+            description_placeholders={
+                "service_id": f"**ID** · `{self.previous.unique_id}`"
+                if self.previous
+                else ""
+            },
         )
 
     async def async_step_confirm_dns(self, user_input=None):
@@ -159,25 +268,20 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
         if user_input is not None:
             try:
                 details = dict(user_input)
-                path = details.pop("web_path", "")
-                if path:
-                    props = details.get("properties", {})
-                    if not isinstance(props, dict):
-                        raise ValueError("Invalid TXT map")
-                    if any(str(key).lower() == "path" for key in props):
-                        return self._details_form(
-                            user_input, {"web_path": "duplicate_path"}
-                        )
-                    details["properties"] = {**props, "path": path}
+                if errors := unpack_txt(details):
+                    return self._details_form(user_input, errors)
                 data = SCHEMAS["publish"]({**self.basics, **details})
-                if any(k.lower() == "path" for k in data.get("properties", {})) and any(
-                    k.lower() == "path" for k in data.get("templates", {})
-                ):
-                    return self._details_form(
-                        user_input, {"templates": "duplicate_path"}
-                    )
                 record = definition(data, old, replace=True)
-                validate_templates(self.hass, record)
+                # Check the two template sources independently for field errors.
+                if record["condition"] == "template":
+                    try:
+                        validate_templates(self.hass, {**record, "templates": {}})
+                    except TemplateError:
+                        return self._details_form(
+                            user_input,
+                            {"condition_template": "invalid_condition_template"},
+                        )
+                validate_templates(self.hass, {**record, "condition": "always"})
                 if (
                     record["target"] == "dns"
                     and not confirmed
@@ -186,7 +290,10 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                     self.pending_details = dict(user_input)
                     return await self.async_step_confirm_dns()
                 records = self.records()
-                check_unique(record, records)
+                try:
+                    check_unique(record, records)
+                except ValueError:
+                    return self.async_abort(reason="changed")
                 if self.previous:
                     if self._get_reconfigure_subentry().data != old:
                         return self.async_abort(reason="changed")
@@ -201,10 +308,26 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 return self.async_create_entry(
                     title=record["name"], unique_id=record["id"], data=record
                 )
-            except TxtTooLong:
-                errors["base"] = "too_long"
-            except (ValueError, vol.Invalid, TemplateError):
-                errors["base"] = "invalid"
+            except TxtTooLong as err:
+                errors[
+                    "web_path"
+                    if err.key == "path" and user_input.get("web_path")
+                    else "txt"
+                ] = "too_long"
+            except FieldError as err:
+                errors[err.field] = "invalid_" + err.field
+            except vol.Invalid as err:
+                key = err.path[0] if err.path else "txt"
+                if key in ("port", "duration"):
+                    errors[key] = "invalid_" + key
+                elif key in ("address_entity", "condition_entity"):
+                    errors[key] = "invalid_entity"
+                else:
+                    errors["txt"] = "invalid_txt"
+            except TemplateError:
+                errors["txt"] = "invalid_template"
+            except ValueError:
+                errors["txt"] = "invalid_txt"
         return self._details_form(user_input, errors)
 
     def _details_form(self, user_input, errors):
@@ -212,9 +335,17 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
         values = dict(old if user_input is None else user_input)
         web = self.basics["type"] in ("_http._tcp.local.", "_https._tcp.local.")
         # Only the form splits out path. Storage and action schemas stay generic.
-        if web and user_input is None and old.get("properties", {}).get("path"):
+        # Keep path in the list if it needs its own shortening controls.
+        if (
+            web
+            and user_input is None
+            and old.get("properties", {}).get("path")
+            and "path" not in old.get("truncation", {})
+        ):
             values["properties"] = dict(old["properties"])
             values["web_path"] = values["properties"].pop("path")
+        if user_input is None:
+            values["txt"] = txt_rows(values)
         fields = {}
 
         def field(key, validator, default=vol.UNDEFINED, optional=False):
@@ -257,10 +388,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 field("condition_template", selector.TemplateSelector())
         if web:
             field("web_path", str, optional=True)
-        for key in ("properties", "templates", "truncation"):
-            field(key, selector.ObjectSelector(), optional=True)
+        field("txt", txt_selector(), optional=True)
         field("duration", vol.Coerce(int), 0)
         field("on_expiry", choice("on_expiry", ["disable", "delete"]), "disable")
         return self.async_show_form(
-            step_id="details", data_schema=vol.Schema(fields), errors=errors
+            step_id="details",
+            description_placeholders={"example": "{{ states('sensor.example') }}"},
+            last_step=True,
+            data_schema=vol.Schema(fields),
+            errors=errors,
         )

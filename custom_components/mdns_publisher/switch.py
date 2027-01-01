@@ -11,6 +11,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class ServiceSwitch(ServiceEntity, SwitchEntity):
+    _attr_translation_key = "publication"
+
     @property
     def is_on(self):
         return self.record["enabled"]
