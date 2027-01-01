@@ -63,6 +63,18 @@ to state and template changes. DNS targets can also refresh on a timer.
 
 ## Managing services
 
+### Service ID
+
+Leave **Service ID** blank to generate a stable ID from the instance name.
+For example, `Office Printer` becomes `office_printer`. If that ID is taken,
+the next available suffix is used, starting with `office_printer_2`.
+The instance name still needs to be unique for its service type.
+
+You can also enter a custom ID of 1–64 lowercase ASCII letters, digits,
+underscores or hyphens. When editing a service, the first step shows its
+ID. Renaming the instance leaves this ID unchanged. Actions still require
+an explicit ID when publishing a service.
+
 ### Service type and port
 
 Choose a suggestion or enter your own DNS-SD type, such as
@@ -129,7 +141,10 @@ keep the last result until a manual refresh or restart.
 
 ### TXT keys and values
 
-Every service type supports **Static TXT values** and **TXT templates**.
+Under **TXT attributes**, add one row per key. Choose **Static value** to
+publish text literally or **Template** to publish a rendered value. For
+example, enter `version` with the static value `001`, or `load` with the
+template `{{ states('sensor.example') }}`.
 Use the integration form to keep template expressions intact. Automations
 normally render Jinja before passing data to the integration.
 
@@ -155,10 +170,9 @@ the service, key and encoded size without printing the value.
 
 ### Optional shortening per TXT key
 
-Leave **Truncation by TXT key** empty to keep the default behavior.
-To allow selected values to be shortened, enter a mapping such as
-`{"title": "ellipsis", "artist": "truncate"}`. The same setting is available
-as `truncation` in the publish and update actions.
+Choose a shortening mode for each TXT attribute. Leave the mode empty to
+reject oversized values. In publish and update actions, use the
+`truncation` map, for example `{"title": "ellipsis", "artist": "truncate"}`.
 
 | Mode | Result when the value is too long |
 | --- | --- |
@@ -181,14 +195,17 @@ This threshold is advisory. Large responses may impair discovery.
 ### HTTP and HTTPS paths
 
 The optional **Path** field stores the TXT key `path`. Choose one of these
-ways to supply it. Other keys remain available in both TXT maps.
+ways to supply it. For a template or custom shortening mode, leave **Path**
+blank and add the key to **TXT attributes**. On reopening, an ordinary
+static `path` appears in **Path**. A path with a shortening rule stays in
+the list so you can edit that rule.
 
-| Path field | Static TXT values | TXT templates | Result |
-| --- | --- | --- | --- |
-| `/docs/` | `{"version": "1"}` | Empty | Valid |
-| Empty | `{"path": "/docs/"}` | Empty | Valid |
-| Empty | Empty | `{"path": "{{ states('sensor.web_path') }}"}` | Valid |
-| `/docs/` | `{"PATH": "/other/"}` | Empty | Duplicate key |
+| Path field | TXT attribute | Result |
+| --- | --- | --- |
+| `/docs/` | Static `version` = `1` | Valid |
+| Empty | Static `path` = `/docs/` | Valid |
+| Empty | Template `path` = `{{ states('sensor.web_path') }}` | Valid |
+| `/docs/` | Static `PATH` = `/other/` | Duplicate key |
 
 If a key appears in more than one field, the form shows an error and
 keeps the previous configuration. No field takes precedence. Remove the

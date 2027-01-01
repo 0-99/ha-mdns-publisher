@@ -12,14 +12,24 @@ from zeroconf.asyncio import AsyncServiceInfo
 _LOG = logging.getLogger(__name__)
 
 
+class FieldError(ValueError):
+    """Attach the failing field without changing action error messages."""
+
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.field = field
+
+
 def validate_identity(record):
     # Use a single unescaped instance label. The DNS limit counts UTF-8
     # bytes, so a valid character count can still exceed the wire limit.
     name = record["name"]
     if not name.strip() or "." in name or len(name.encode()) > 63:
-        raise ValueError("Use one nonempty instance label of at most 63 bytes")
+        raise FieldError("name", "Use one nonempty instance label of at most 63 bytes")
     if not re.fullmatch(r"_[a-z0-9-]{1,15}\._(?:tcp|udp)\.local\.", record["type"]):
-        raise ValueError("Expected _service._tcp.local. or _service._udp.local.")
+        raise FieldError(
+            "type", "Expected _service._tcp.local. or _service._udp.local."
+        )
 
 
 class TxtTooLong(ValueError):
@@ -37,7 +47,7 @@ def validate(record):
     """Return the wire representation without modifying the saved source."""
     validate_identity(record)
     if not 1 <= record["port"] <= 65535:
-        raise ValueError("Invalid port")
+        raise FieldError("port", "Invalid port")
     properties = {}
     truncated = {}
     keys = set()
@@ -159,7 +169,10 @@ def definition(data, previous=None, *, replace=False):
         if target != {"address": "ip", "hostname": "dns"}.get(field, "entity"):
             record.pop(field, None)
     if target == "ip":
-        ips = address_list(record.get("address"))
+        try:
+            ips = address_list(record.get("address"))
+        except ValueError as err:
+            raise FieldError("address", str(err)) from err
         # Retain the single-address storage and action response format.
         record["address"] = ips[0] if len(ips) == 1 else ips
     elif target == "dns":
@@ -172,7 +185,7 @@ def definition(data, previous=None, *, replace=False):
             )
             or name.split(".")[-1].isdigit()
         ):
-            raise ValueError("Invalid DNS name")
+            raise FieldError("hostname", "Invalid DNS name")
         # The root dot determines resolver behavior and is part of the cache key.
         record["hostname"] = record["hostname"].lower()
     elif target == "entity":
@@ -188,9 +201,9 @@ def definition(data, previous=None, *, replace=False):
     if condition == "state" and not (
         record.get("condition_entity") and record.get("condition_state")
     ):
-        raise ValueError("Missing condition")
+        raise FieldError("condition_state", "Missing condition")
     if condition == "template" and not record.get("condition_template", "").strip():
-        raise ValueError("Missing template")
+        raise FieldError("condition_template", "Missing template")
     if condition not in ("always", "state", "template"):
         raise ValueError("Invalid condition")
 

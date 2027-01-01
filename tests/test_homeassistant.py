@@ -254,7 +254,7 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
                     {
                         "hostname": name,
                         "web_path": "/docs/",
-                        "properties": {"version": "1"},
+                        "txt": [{"key": "version", "kind": "static", "value": "1"}],
                     }
                 )
                 result = await flow.async_step_details(details)
@@ -267,6 +267,73 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
                     result["data"]["properties"], {"path": "/docs/", "version": "1"}
                 )
 
+    async def test_generated_id_and_field_errors(self):
+        flow = ServiceFlow()
+        flow.hass = self.hass
+        flow.handler = (self.entry.entry_id, "service")
+        flow.context = {"source": "user"}
+        result = await flow.async_step_user()
+        self.assertFalse(result["last_step"])
+        schema = result["data_schema"]
+        for invalid, field, reason in [
+            ({"id": "bad id!"}, "id", "invalid_id"),
+            ({"id": "demo"}, "id", "duplicate"),
+            ({"name": "Demo"}, "name", "duplicate_name"),
+            ({"name": "bad.name"}, "name", "invalid_name"),
+            ({"type": "bad"}, "type", "invalid_type"),
+        ]:
+            bad = await flow.async_step_basics(schema({"name": "Example", **invalid}))
+            self.assertEqual(bad["errors"], {field: reason})
+        result = await flow.async_step_basics(schema({"name": "Demo!", "target": "ip"}))
+        self.assertEqual(flow.basics["id"], "demo_2")
+        self.assertTrue(result["last_step"])
+        schema = result["data_schema"]
+        for invalid, field in [
+            ({"port": 65536}, "port"),
+            ({"address": ["2001:db8::gg"]}, "address"),
+            ({"duration": -1}, "duration"),
+        ]:
+            bad = await flow.async_step_details(
+                schema({"address": ["192.0.2.1"], **invalid})
+            )
+            self.assertEqual(bad["errors"], {field: "invalid_" + field})
+        result = await flow.async_step_basics(
+            (await flow.async_step_user())["data_schema"](
+                {"name": "Büro Drucker", "id": ""}
+            )
+        )
+        self.assertEqual(flow.basics["id"], "buro_drucker")
+
+    async def test_txt_editor_round_trip(self):
+        await self.call(
+            "update",
+            id="demo",
+            properties={"Title": "001", "empty": ""},
+            templates={"rev": "{{ 42 }}"},
+            truncation={"TITLE": "truncate", "rev": "ellipsis", "path": "ellipsis"},
+        )
+        item = self.runtime.find("demo")
+        flow = ServiceFlow()
+        flow.hass = self.hass
+        flow.handler = (self.entry.entry_id, "service")
+        flow.context = {"source": "reconfigure", "subentry_id": item.subentry_id}
+        result = await flow.async_step_reconfigure()
+        self.assertNotIn("id", result["data_schema"].schema)
+        self.assertIn("demo", result["description_placeholders"]["service_id"])
+        result = await flow.async_step_basics(
+            result["data_schema"]({"name": "Renamed"})
+        )
+        schema = result["data_schema"]
+        rows = next(
+            k.description["suggested_value"] for k in schema.schema if k == "txt"
+        )
+        self.assertEqual(len(rows), 4)
+        await flow.async_step_details(schema({"txt": rows}))
+        saved = self.runtime.find("demo").data
+        self.assertEqual(saved["name"], "Renamed")
+        for key in ("properties", "templates", "truncation", "id", "host"):
+            self.assertEqual(saved[key], item.data[key])
+
     async def test_path_collisions_and_templates(self):
         flow = ServiceFlow()
         flow.hass = self.hass
@@ -276,13 +343,24 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         result = await flow.async_step_basics(
             result["data_schema"]({"id": "app", "name": "App"})
         )
-        for field in ("properties", "templates"):
+        for kind in ("static", "template"):
             result = await flow.async_step_details(
-                result["data_schema"]({"web_path": "/docs/", field: {"PATH": "/"}})
+                result["data_schema"](
+                    {
+                        "web_path": "/docs/",
+                        "txt": [{"key": "PATH", "kind": kind, "value": "/"}],
+                    }
+                )
             )
             self.assertIn("duplicate_path", result["errors"].values())
         result = await flow.async_step_details(
-            result["data_schema"]({"templates": {"path": "{{ '/docs/' }}"}})
+            result["data_schema"](
+                {
+                    "txt": [
+                        {"key": "path", "kind": "template", "value": "{{ '/docs/' }}"}
+                    ]
+                }
+            )
         )
         self.assertIn("path", result["data"]["templates"])
 
@@ -339,8 +417,17 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
                     service in ("_http._tcp.local.", "_https._tcp.local."),
                 )
                 bad = await flow.async_step_details(
-                    schema({"port": 9001, "properties": {"x": "1", "X": "2"}})
+                    schema(
+                        {
+                            "port": 9001,
+                            "txt": [
+                                {"key": "x", "kind": "static", "value": "1"},
+                                {"key": "X", "kind": "template", "value": "2"},
+                            ],
+                        }
+                    )
                 )
+                self.assertEqual(bad["errors"], {"txt": "duplicate_key"})
                 self.assertEqual(bad["data_schema"]({})["port"], 9001)
                 result = await flow.async_step_details(schema({"port": 9001}))
                 self.assertEqual(result["data"]["port"], 9001)
