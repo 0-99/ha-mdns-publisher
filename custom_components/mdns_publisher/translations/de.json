@@ -97,7 +97,7 @@
         },
         "truncation": {
           "name": "Kürzung je TXT-Schlüssel",
-          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
+          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. title: ellipsis. Nur die Veröffentlichung wird gekürzt."
         }
       }
     },
@@ -183,7 +183,7 @@
         },
         "truncation": {
           "name": "Kürzung je TXT-Schlüssel",
-          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
+          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. title: ellipsis. Nur die Veröffentlichung wird gekürzt."
         }
       }
     },
@@ -308,7 +308,7 @@
             "duration": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt.",
             "on_expiry": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft.",
             "web_path": "Optionaler TXT-Schlüssel path, zum Beispiel /docs/. Leer lassen, wenn path in den TXT-Werten oder Vorlagen steht.",
-            "truncation": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
+            "truncation": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. title: ellipsis. Nur die Veröffentlichung wird gekürzt."
           }
         },
         "confirm_dns": {

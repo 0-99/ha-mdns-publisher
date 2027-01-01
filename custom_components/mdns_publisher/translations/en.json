@@ -97,7 +97,7 @@
         },
         "truncation": {
           "name": "Truncation by TXT key",
-          "description": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
+          "description": "Set none (default), truncate or ellipsis per key, e.g. title: ellipsis. Only the published value is shortened."
         }
       }
     },
@@ -183,7 +183,7 @@
         },
         "truncation": {
           "name": "Truncation by TXT key",
-          "description": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
+          "description": "Set none (default), truncate or ellipsis per key, e.g. title: ellipsis. Only the published value is shortened."
         }
       }
     },
@@ -308,7 +308,7 @@
             "duration": "Time from activation, including time spent waiting. Zero means no deadline.",
             "on_expiry": "Disable keeps the settings. Delete permanently removes the service.",
             "web_path": "Optional TXT key path, for example /docs/. Leave blank if you define path in a TXT map.",
-            "truncation": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
+            "truncation": "Set none (default), truncate or ellipsis per key, e.g. title: ellipsis. Only the published value is shortened."
           }
         },
         "confirm_dns": {
