@@ -94,6 +94,10 @@
         "on_expiry": {
           "name": "Bei Ablauf",
           "description": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft."
+        },
+        "truncation": {
+          "name": "Kürzung je TXT-Schlüssel",
+          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
         }
       }
     },
@@ -176,6 +180,10 @@
         "on_expiry": {
           "name": "Bei Ablauf",
           "description": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft."
+        },
+        "truncation": {
+          "name": "Kürzung je TXT-Schlüssel",
+          "description": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
         }
       }
     },
@@ -282,7 +290,8 @@
             "templates": "TXT-Vorlagen",
             "duration": "Dauer in Sekunden (0 für unbegrenzt)",
             "on_expiry": "Bei Ablauf",
-            "web_path": "Pfad"
+            "web_path": "Pfad",
+            "truncation": "Kürzung je TXT-Schlüssel"
           },
           "data_description": {
             "port": "Prüfe den tatsächlichen Port des Dienstes. Bei neuen Diensten kannst du den vorgeschlagenen Port ändern.",
@@ -298,7 +307,8 @@
             "templates": "Eine Vorlage pro TXT-Schlüssel. Das Ergebnis ist im Netzwerk sichtbar.",
             "duration": "Zeit ab Aktivierung einschließlich Wartezeit. Null bedeutet unbegrenzt.",
             "on_expiry": "Deaktivieren behält die Einstellungen. Löschen entfernt den Dienst dauerhaft.",
-            "web_path": "Optionaler TXT-Schlüssel path, zum Beispiel /docs/. Leer lassen, wenn path in den TXT-Werten oder Vorlagen steht."
+            "web_path": "Optionaler TXT-Schlüssel path, zum Beispiel /docs/. Leer lassen, wenn path in den TXT-Werten oder Vorlagen steht.",
+            "truncation": "Je Schlüssel none (Standard), truncate oder ellipsis angeben, z. B. {\"title\": \"ellipsis\"}. Nur die Veröffentlichung wird gekürzt."
           }
         },
         "confirm_dns": {
@@ -315,7 +325,8 @@
       "error": {
         "duplicate": "ID bereits vergeben.",
         "invalid": "Prüfe Dienstname, Typ, Adresse und TXT-Felder. Namen müssen je Typ eindeutig sein.",
-        "duplicate_path": "Pfad mehrfach angegeben. Entferne den doppelten Eintrag vor dem Speichern."
+        "duplicate_path": "Pfad mehrfach angegeben. Entferne den doppelten Eintrag vor dem Speichern.",
+        "too_long": "TXT-Eintrag überschreitet 255 Bytes. Wert kürzen oder Kürzung für diesen Schlüssel erlauben."
       },
       "abort": {
         "changed": "Dienst wurde geändert. Bitte erneut beginnen.",

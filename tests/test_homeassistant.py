@@ -359,3 +359,20 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
         self.hass.states.async_set("sensor.value", "Ä")
         await self.hass.async_block_till_done()
         self.assertEqual(self.pub.active["demo"].properties[b"k"], "Ä".encode())
+
+    async def test_template_truncation(self):
+        self.hass.states.async_set("sensor.value", "ä" * 127)
+        with self.assertNoLogs("custom_components.mdns_publisher.publisher"):
+            await self.call(
+                "update",
+                id="demo",
+                templates={"k": "{{ states('sensor.value') }}"},
+                truncation={"K": "ellipsis"},
+            )
+            self.assertEqual(
+                self.pub.active["demo"].properties[b"k"].decode(), "ä" * 125 + "…"
+            )
+            self.hass.states.async_set("sensor.value", "Ok")
+            await self.hass.async_block_till_done()
+            self.assertEqual(self.pub.active["demo"].properties[b"k"], b"Ok")
+            self.assertFalse(self.pub.txt["demo"]["truncated_keys"])

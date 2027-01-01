@@ -21,6 +21,7 @@ FIELDS = {
     "port": cv.port,
     "properties": {str: str},
     "templates": {str: str},
+    "truncation": {str: vol.In(["none", "truncate", "ellipsis"])},
     "target": vol.In(["local", "ip", "entity", "dns"]),
     "address": vol.Any(str, [str]),
     "address_entity": cv.entity_id,

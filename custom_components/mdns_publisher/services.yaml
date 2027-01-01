@@ -109,6 +109,11 @@ publish:
       required: false
       selector:
         object: {}
+    # Each key opts in independently. Omit this field on update to keep existing rules.
+    truncation: &truncation
+      required: false
+      selector:
+        object: {}
     duration: &duration
       required: false
       selector:
@@ -156,6 +161,7 @@ update:
     properties: *properties
     # Store template source separately from the rendered TXT values.
     templates: *templates
+    truncation: *truncation
     duration: *duration
     on_expiry: *on_expiry
 remove:

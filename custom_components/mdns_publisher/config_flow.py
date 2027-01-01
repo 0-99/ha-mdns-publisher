@@ -7,7 +7,7 @@ from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
 
 from . import DOMAIN, ID, SCHEMAS
-from .publisher import check_unique, definition, validate_identity
+from .publisher import TxtTooLong, check_unique, definition, validate_identity
 from .resolver import DEFAULTS
 from .runtime import validate_templates
 
@@ -201,6 +201,8 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 return self.async_create_entry(
                     title=record["name"], unique_id=record["id"], data=record
                 )
+            except TxtTooLong:
+                errors["base"] = "too_long"
             except (ValueError, vol.Invalid, TemplateError):
                 errors["base"] = "invalid"
         return self._details_form(user_input, errors)
@@ -255,7 +257,7 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 field("condition_template", selector.TemplateSelector())
         if web:
             field("web_path", str, optional=True)
-        for key in ("properties", "templates"):
+        for key in ("properties", "templates", "truncation"):
             field(key, selector.ObjectSelector(), optional=True)
         field("duration", vol.Coerce(int), 0)
         field("on_expiry", choice("on_expiry", ["disable", "delete"]), "disable")

@@ -148,10 +148,35 @@ encodes it as UTF-8. Capitalization, accents and emoji are preserved.
 Quote numbers and booleans in YAML to keep them as strings.
 
 Each `key=value` can occupy up to 255 bytes, including the equals sign.
-For example, `ä` takes two bytes. The integration also limits the combined
-TXT data to 1200 bytes including one length byte per item. Oversized static
-entries fail validation. If a rendered value exceeds the limits, the service
-is withdrawn and reports an error until the values are valid again.
+For example, `ä` takes two bytes. A static entry over the limit is rejected
+without changing the saved service. An oversized template result withdraws
+the advertisement until a valid value is available. The error log identifies
+the service, key and encoded size without printing the value.
+
+### Optional shortening per TXT key
+
+Leave **Truncation by TXT key** empty to keep the default behavior.
+To allow selected values to be shortened, enter a mapping such as
+`{"title": "ellipsis", "artist": "truncate"}`. The same setting is available
+as `truncation` in the publish and update actions.
+
+| Mode | Result when the value is too long |
+| --- | --- |
+| `none` (default) | Reject the entry |
+| `truncate` | Keep the longest prefix that fits on a UTF-8 character boundary |
+| `ellipsis` | Reserve three bytes for `…` and shorten the prefix to fit |
+
+Only the advertised text changes. Original values and templates are preserved.
+Keys are matched without regard to ASCII case. A supplied mapping replaces
+all previous rules. Use `truncation: {}` to clear it. Avoid shortening URLs,
+identifiers or structured data. If the key, equals sign and requested suffix
+alone exceed the limit, the entry is rejected.
+
+Intentional shortening is silent. The status sensor reports `truncated_keys`
+with the original and published byte counts per entry. Its `txt_bytes`
+attribute includes one length byte per published item. Above 1200 bytes the
+integration logs a warning once per excursion and still attempts publication.
+This threshold is advisory. Large responses may impair discovery.
 
 ### HTTP and HTTPS paths
 

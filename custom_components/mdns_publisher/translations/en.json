@@ -94,6 +94,10 @@
         "on_expiry": {
           "name": "When time expires",
           "description": "Disable keeps the settings. Delete permanently removes the service."
+        },
+        "truncation": {
+          "name": "Truncation by TXT key",
+          "description": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
         }
       }
     },
@@ -176,6 +180,10 @@
         "on_expiry": {
           "name": "When time expires",
           "description": "Disable keeps the settings. Delete permanently removes the service."
+        },
+        "truncation": {
+          "name": "Truncation by TXT key",
+          "description": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
         }
       }
     },
@@ -282,7 +290,8 @@
             "templates": "TXT templates",
             "duration": "Duration in seconds (0 for unlimited)",
             "on_expiry": "When time expires",
-            "web_path": "Path"
+            "web_path": "Path",
+            "truncation": "Truncation by TXT key"
           },
           "data_description": {
             "port": "Check which port the service uses. You can override the suggested port for new services.",
@@ -298,7 +307,8 @@
             "templates": "One template per TXT key. The result is public on the network.",
             "duration": "Time from activation, including time spent waiting. Zero means no deadline.",
             "on_expiry": "Disable keeps the settings. Delete permanently removes the service.",
-            "web_path": "Optional TXT key path, for example /docs/. Leave blank if you define path in a TXT map."
+            "web_path": "Optional TXT key path, for example /docs/. Leave blank if you define path in a TXT map.",
+            "truncation": "Set none (default), truncate or ellipsis per key, e.g. {\"title\": \"ellipsis\"}. Only the published value is shortened."
           }
         },
         "confirm_dns": {
@@ -315,7 +325,8 @@
       "error": {
         "duplicate": "ID already in use.",
         "invalid": "Check the service name, type, address and TXT fields. Names must be unique per type.",
-        "duplicate_path": "Path is defined more than once. Remove the duplicate before saving."
+        "duplicate_path": "Path is defined more than once. Remove the duplicate before saving.",
+        "too_long": "TXT item exceeds 255 bytes. Shorten the value or allow truncation for that key."
       },
       "abort": {
         "changed": "Service changed. Start again.",

@@ -270,3 +270,78 @@ class TestTxt(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(self.pub.active["demo"].properties[b"k"], good.encode())
         self.assertEqual(len(self.saved), 1)
+
+    async def test_silent_opt_in(self):
+        value = "😀" * 70
+        with self.assertNoLogs("publisher"):
+            await self.pub.change(
+                "publish",
+                {
+                    **BASE,
+                    "properties": {"Title": value, "artist": value},
+                    "truncation": {"title": "ellipsis", "ARTIST": "truncate"},
+                },
+            )
+            info = self.pub.active["demo"]
+            self.assertEqual(info.properties[b"Title"].decode(), "😀" * 61 + "…")
+            self.assertEqual(info.properties[b"artist"].decode(), "😀" * 62)
+            self.assertEqual(self.saved[-1]["demo"]["properties"]["Title"], value)
+            meta = self.pub.txt["demo"]["truncated_keys"]["Title"]
+            self.assertEqual(
+                meta,
+                {"mode": "ellipsis", "original_bytes": 286, "published_bytes": 253},
+            )
+            await self.pub.change(
+                "update",
+                {"id": "demo", "properties": {"Title": "short", "artist": "ok"}},
+            )
+            self.assertFalse(self.pub.txt["demo"]["truncated_keys"])
+        with (
+            self.assertLogs("publisher", level="ERROR") as logged,
+            self.assertRaises(ValueError),
+        ):
+            await self.pub.change(
+                "update",
+                {"id": "demo", "properties": {"Title": value}, "truncation": {}},
+            )
+        self.assertIn("286 bytes", logged.output[0])
+        self.assertNotIn("😀", logged.output[0])
+        self.assertEqual(self.pub.active["demo"].properties[b"Title"], b"short")
+
+    async def test_aggregate_threshold(self):
+        # Each encoded entry occupies exactly 240 bytes including its length.
+        props = {str(i): "x" * 237 for i in range(5)}
+        with self.assertNoLogs("publisher"):
+            await self.pub.change("publish", {**BASE, "properties": props})
+        self.assertEqual(len(self.pub.active["demo"].text), 1200)
+        with self.assertLogs("publisher", level="WARNING") as logged:
+            for n in (238, 239, 237, 238):
+                await self.pub.change(
+                    "update", {"id": "demo", "properties": {"0": "x" * n}}
+                )
+        self.assertEqual(len(logged.output), 2)
+        self.assertIn("1201 bytes", logged.output[0])
+        self.assertNotIn("xxxx", logged.output[0])
+        self.assertEqual(self.pub.status["demo"][0], "published")
+
+    async def test_repeated_dynamic_failure(self):
+        await self.pub.change("publish", BASE)
+        runtime = self.pub.runtime = Mock()
+        runtime.evaluate = AsyncMock(return_value=(["192.0.2.1"], {"k": "secret" * 50}))
+        with self.assertLogs("publisher", level="INFO") as logs:
+            for _ in range(2):
+                await self.pub.change("evaluate", {"id": "demo"})
+            runtime.evaluate.return_value = (["192.0.2.1"], {"k": "short"})
+            await self.pub.change("evaluate", {"id": "demo"})
+        self.assertEqual([r.levelname for r in logs.records], ["ERROR", "INFO"])
+        self.assertNotIn("secret", str(logs.output))
+        self.assertEqual(self.pub.status["demo"][0], "published")
+
+    def test_bad_rules(self):
+        for rules in (
+            {"k": "invalid"},
+            {"K": "none", "k": "truncate"},
+            {"other": "truncate"},
+        ):
+            with self.assertRaises(ValueError):
+                definition({**BASE, "properties": {"k": "v"}, "truncation": rules})
