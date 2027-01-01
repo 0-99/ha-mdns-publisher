@@ -269,7 +269,7 @@
             "name": "Im Netzwerk sichtbarer Name. Wähle je Diensttyp einen eindeutigen Namen ohne Punkte.",
             "type": "Vorschlag wählen oder eigenen Typ eingeben, z. B. _demo._udp.local. Der letzte Punkt gehört zum Typ.",
             "target": "Veröffentliche die Adressen von Home Assistant oder beziehe sie aus einer IP-Liste, einer Entität oder über DNS.",
-            "condition": "Ein aktivierter Dienst kann immer sichtbar sein oder nur bei einem bestimmten Entitätszustand oder einer wahren Vorlage.",
+            "condition": "Ein aktivierter Dienst kann immer sichtbar sein. Du kannst die Veröffentlichung auch an einen bestimmten Entitätszustand oder an eine Vorlage knüpfen, die true zurückgibt.",
             "enabled": "Ausgeschaltet bleibt der Dienst gespeichert und ist auch bei erfüllter Bedingung im Netzwerk unsichtbar."
           },
           "submit": "Weiter"

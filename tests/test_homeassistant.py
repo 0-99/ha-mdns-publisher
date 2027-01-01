@@ -299,10 +299,10 @@ class TestRuntime(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bad["errors"], {field: "invalid_" + field})
         result = await flow.async_step_basics(
             (await flow.async_step_user())["data_schema"](
-                {"name": "Büro Drucker", "id": ""}
+                {"name": "Züvo Nax", "id": ""}
             )
         )
-        self.assertEqual(flow.basics["id"], "buro_drucker")
+        self.assertEqual(flow.basics["id"], "zuvo_nax")
 
     async def test_txt_editor_round_trip(self):
         await self.call(
