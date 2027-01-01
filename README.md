@@ -63,16 +63,62 @@ to state and template changes. DNS targets can also refresh on a timer.
 
 ## Managing services
 
+### Service type and port
+
+Choose a suggestion or enter your own DNS-SD type, such as
+`_demo._udp.local.`. Include the final dot. When adding a service, check
+the suggested port on the next screen and change it if necessary. For a
+custom type, enter the port yourself. Editing a service keeps its saved
+port even if you change the type.
+
+| Service | DNS-SD type | Suggested port | Extra field |
+| --- | --- | ---: | --- |
+| HTTP | `_http._tcp.local.` | 80 | Path |
+| HTTPS | `_https._tcp.local.` | 443 | Path |
+| SMB | `_smb._tcp.local.` | 445 | |
+| MQTT | `_mqtt._tcp.local.` | 1883 | |
+| SSH | `_ssh._tcp.local.` | 22 | |
+| SFTP | `_sftp-ssh._tcp.local.` | 22 | |
+| IPP | `_ipp._tcp.local.` | 631 | |
+
+The action editor offers the same suggestions. Always supply a port for
+`publish`. For `update`, omit the port to keep the current one.
+
+### Publication conditions and deadlines
+
 The switch enables publication. The status sensor shows whether a service
 is published, disabled, waiting for a condition, or in error. Use an entity
 and its required state or a boolean template as a condition. Only admins
 and automations can operate the switch.
 
-For dynamic TXT values, enter a mapping such as
-`{"version": "{{ states('sensor.build') }}"}` in **TXT templates**.
-Use the integration form to preserve the template source. Automation actions
-normally render Jinja before passing data to the integration. A missing
-address or invalid rendered value withdraws the announcement.
+A duration of zero means unlimited. Otherwise the deadline starts when
+you enable the service and continues while it waits for a condition.
+At expiry, the service is disabled by default or deleted if you chose
+`on_expiry: delete`. Re-enabling starts a new duration.
+
+### Address sources
+
+A single service can advertise both IPv4 and IPv6 addresses. With
+`target: local` (the default), Home Assistant supplies the addresses.
+With `target: dns`, the publisher looks up both A and AAAA records.
+
+For `target: ip`, add one address per row. In YAML, `address` accepts a
+single IP or a list of IPv4 and IPv6 addresses. Updating the list replaces
+all previous addresses for that service.
+
+For `target: entity`, set `address_entity` to an entity whose state contains
+a single IP or a comma-separated list. Use `attribute` to read a native list
+or text from an attribute instead. Duplicate addresses are ignored. An empty
+or invalid entity value withdraws the service until all addresses are valid.
+
+### DNS names and refresh intervals
+
+Use a final dot, as in `printer.example.`, to query only that exact DNS name.
+Without the dot, the resolver may try configured search domains. For example,
+`printer` could resolve to `printer.office.example.` and point to a different
+device on another network. Review saved DNS targets when upgrading from Edge
+builds that stripped the final dot. Actions follow the same rules without
+an interactive confirmation.
 
 For DNS targets, automatic refresh uses the shortest returned TTL with
 a default minimum of 15 minutes and no upper limit. The defaults for an
@@ -80,6 +126,76 @@ unknown TTL and a failed lookup are 30 and 15 minutes respectively.
 Change these three intervals in the integration options. Services share
 lookups for the same hostname. Turn off automatic refresh per service to
 keep the last result until a manual refresh or restart.
+
+### TXT keys and values
+
+Every service type supports **Static TXT values** and **TXT templates**.
+Use the integration form to keep template expressions intact. Automations
+normally render Jinja before passing data to the integration.
+
+[**Keys** (RFC 6763 §6.4)](https://www.rfc-editor.org/rfc/rfc6763.html#section-6.4)
+must contain at least one printable US-ASCII character and cannot contain
+`=`. Case is ignored when comparing keys. Spaces count, even at the start
+or end. The RFC recommends at most nine characters. Longer keys are accepted.
+
+Follow the service protocol's spelling. For your own keys, prefer short
+lowercase names such as `model` or kebab-case such as `build-id`. Avoid
+spaces even though they are valid.
+
+[**Values** (RFC 6763 §6.5)](https://www.rfc-editor.org/rfc/rfc6763.html#section-6.5)
+can contain arbitrary bytes in DNS-SD. This integration accepts text and
+encodes it as UTF-8. Capitalization, accents and emoji are preserved.
+Quote numbers and booleans in YAML to keep them as strings.
+
+Each `key=value` can occupy up to 255 bytes, including the equals sign.
+For example, `ä` takes two bytes. A static entry over the limit is rejected
+without changing the saved service. An oversized template result withdraws
+the advertisement until a valid value is available. The error log identifies
+the service, key and encoded size without printing the value.
+
+### Optional shortening per TXT key
+
+Leave **Truncation by TXT key** empty to keep the default behavior.
+To allow selected values to be shortened, enter a mapping such as
+`{"title": "ellipsis", "artist": "truncate"}`. The same setting is available
+as `truncation` in the publish and update actions.
+
+| Mode | Result when the value is too long |
+| --- | --- |
+| `none` (default) | Reject the entry |
+| `truncate` | Keep the longest prefix that fits on a UTF-8 character boundary |
+| `ellipsis` | Reserve three bytes for `…` and shorten the prefix to fit |
+
+Only the advertised text changes. Original values and templates are preserved.
+Keys are matched without regard to ASCII case. A supplied mapping replaces
+all previous rules. Use `truncation: {}` to clear it. Avoid shortening URLs,
+identifiers or structured data. If the key, equals sign and requested suffix
+alone exceed the limit, the entry is rejected.
+
+Intentional shortening is silent. The status sensor reports `truncated_keys`
+with the original and published byte counts per entry. Its `txt_bytes`
+attribute includes one length byte per published item. Above 1200 bytes the
+integration logs a warning once per excursion and still attempts publication.
+This threshold is advisory. Large responses may impair discovery.
+
+### HTTP and HTTPS paths
+
+The optional **Path** field stores the TXT key `path`. Choose one of these
+ways to supply it. Other keys remain available in both TXT maps.
+
+| Path field | Static TXT values | TXT templates | Result |
+| --- | --- | --- | --- |
+| `/docs/` | `{"version": "1"}` | Empty | Valid |
+| Empty | `{"path": "/docs/"}` | Empty | Valid |
+| Empty | Empty | `{"path": "{{ states('sensor.web_path') }}"}` | Valid |
+| `/docs/` | `{"PATH": "/other/"}` | Empty | Duplicate key |
+
+If a key appears in more than one field, the form shows an error and
+keeps the previous configuration. No field takes precedence. Remove the
+duplicate before saving. To change an existing static value via `update`,
+use its original key spelling in `properties`. This replaces that value
+and keeps the other keys.
+
 
 ## Examples
 
@@ -117,20 +233,14 @@ data:
   type: _https._tcp.local.
   port: 443
   target: dns
-  hostname: preview.home.arpa
+  hostname: preview.example.
   condition: state
   condition_entity: input_boolean.preview
   condition_state: "on"
   duration: 600
 ```
 
-A single service can advertise both IPv4 and IPv6 addresses. With
-`target: local` (the default), Home Assistant supplies the addresses.
-With `target: dns`, the publisher looks up both A and AAAA records.
-
-For `target: ip`, add one address per row. In YAML, `address` accepts a
-single IP or a list of IPv4 and IPv6 addresses. Updating the list replaces
-all previous addresses for that service.
+### Replace the preview address with fixed addresses
 
 ```yaml
 action: mdns_publisher.update
@@ -142,11 +252,6 @@ data:
     - "2001:db8::10"
     - "fd12:3456::10"
 ```
-
-For `target: entity`, set `address_entity` to an entity whose state contains
-a single IP or a comma-separated list. Use `attribute` to read a native list
-or text from an attribute instead. Duplicate addresses are ignored. An empty
-or invalid entity value withdraws the service until all addresses are valid.
 
 ### Advertise an MQTT broker
 
@@ -244,8 +349,7 @@ data:
 - `enable`, `disable`, `refresh` and `remove` each take an `id`.
   `list` returns the definitions, status and errors in `records`.
 - Home Assistant saves services and their deadlines across restarts. A
-  duration of zero means unlimited. Re-enabling starts a new duration.
-  Set `persistent: false` on publish for a service that disappears on
+  temporary service created with `persistent: false` disappears on
   reload or restart. Unloading withdraws all announcements.
 - Removing the integration deletes the stored records. TXT data is visible to
   the LAN. Never put credentials or sensitive information into records.

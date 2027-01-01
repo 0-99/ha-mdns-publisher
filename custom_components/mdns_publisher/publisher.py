@@ -12,7 +12,7 @@ from zeroconf.asyncio import AsyncServiceInfo
 _LOG = logging.getLogger(__name__)
 
 
-def validate(record):
+def validate_identity(record):
     # Use a single unescaped instance label. The DNS limit counts UTF-8
     # bytes, so a valid character count can still exceed the wire limit.
     name = record["name"]
@@ -20,25 +20,59 @@ def validate(record):
         raise ValueError("Use one nonempty instance label of at most 63 bytes")
     if not re.fullmatch(r"_[a-z0-9-]{1,15}\._(?:tcp|udp)\.local\.", record["type"]):
         raise ValueError("Expected _service._tcp.local. or _service._udp.local.")
+
+
+class TxtTooLong(ValueError):
+    """Report wire lengths without disclosing the value."""
+
+    def __init__(self, service, key, length, reason):
+        self.key = key
+        self.length = length
+        super().__init__(
+            f"Service {service!r} rejected TXT key {key!r}: {length} bytes including key and '=' (maximum 255 bytes). {reason}"
+        )
+
+
+def validate(record):
+    """Return the wire representation without modifying the saved source."""
+    validate_identity(record)
     if not 1 <= record["port"] <= 65535:
         raise ValueError("Invalid port")
-    size = 0
+    properties = {}
+    truncated = {}
     keys = set()
     for key, value in record["properties"].items():
-        # The two ASCII ranges skip "=" because it separates key and value.
-        # DNS-SD compares keys without regard to case (RFC 6763, section 6).
-        if not re.fullmatch(r"[!-<>-~]+", key) or key.lower() in keys:
+        # RFC 6763 §6.4: printable US-ASCII except "=". Spaces are significant.
+        # Validate before lowercasing so comparison only folds ASCII A-Z.
+        if not re.fullmatch(r"[\x20-\x3c\x3e-\x7e]+", key) or key.lower() in keys:
             raise ValueError("Use unique printable ASCII TXT keys without '='")
         keys.add(key.lower())
+        # RFC 6763 §6.5 permits arbitrary bytes. This integration carries
+        # text as UTF-8 without normalizing or changing its capitalization.
         # Include the "=" in the payload. Each TXT string has a separate
         # one-byte length prefix, counted only toward the total below.
-        length = len(key) + 1 + len(value.encode())
+        raw = value.encode("utf-8")
+        prefix = len(key) + 1
+        length = prefix + len(raw)
         if length > 255:
-            raise ValueError("TXT item exceeds 255 bytes")
-        size += length + 1
-    # This is our aggregate TXT budget to limit multicast packet size.
-    if size > 1200:
-        raise ValueError("TXT data exceeds 1200 bytes")
+            mode = record.get("truncation", {}).get(key.lower(), "none")
+            if mode == "none":
+                raise TxtTooLong(record["id"], key, length, "Truncation is disabled.")
+            suffix = "…" if mode == "ellipsis" else ""
+            budget = 255 - prefix - len(suffix.encode())
+            if budget < 0:
+                raise TxtTooLong(
+                    record["id"], key, length, "The key and suffix cannot fit."
+                )
+            # Input is valid UTF-8. Only the final character can be incomplete.
+            value = raw[:budget].decode("utf-8", errors="ignore") + suffix
+            truncated[key] = {
+                "original_bytes": length,
+                "published_bytes": prefix + len(value.encode()),
+                "mode": mode,
+            }
+        properties[key] = value
+    return properties, truncated
 
 
 def address(value):
@@ -95,18 +129,31 @@ def definition(data, previous=None, *, replace=False):
     if not re.fullmatch(r"[a-z0-9_-]{1,64}", record["id"]):
         raise ValueError("Invalid ID")
     # Rendered sizes are checked again immediately before publication.
-    validate(record)
     if record["properties"].keys() & record["templates"].keys():
         raise ValueError("Duplicate TXT key")
-    validate(
-        {
-            **record,
-            "properties": {
-                **record["properties"],
-                **dict.fromkeys(record["templates"], ""),
-            },
-        }
-    )
+    combined = {**record["properties"], **dict.fromkeys(record["templates"], "")}
+    # A supplied policy replaces the entire map. An empty map revokes all permissions.
+    rules = {}
+    known = {key.lower() for key in combined}
+    for key, mode in record.get("truncation", {}).items():
+        folded = key.lower()
+        if (
+            not key.isascii()
+            or folded not in known
+            or folded in rules
+            or mode not in ("none", "truncate", "ellipsis")
+        ):
+            raise ValueError(
+                "Use unique existing TXT keys and supported truncation modes"
+            )
+        rules[folded] = mode
+    if "truncation" in record:
+        record["truncation"] = rules
+    try:
+        validate({**record, "properties": combined})
+    except TxtTooLong as err:
+        _LOG.error("%s", err)
+        raise
     target = record["target"]
     for field in ("address", "hostname", "address_entity", "attribute"):
         if target != {"address": "ip", "hostname": "dns"}.get(field, "entity"):
@@ -126,7 +173,8 @@ def definition(data, previous=None, *, replace=False):
             or name.split(".")[-1].isdigit()
         ):
             raise ValueError("Invalid DNS name")
-        record["hostname"] = name
+        # The root dot determines resolver behavior and is part of the cache key.
+        record["hostname"] = record["hostname"].lower()
     elif target == "entity":
         if not record.get("address_entity"):
             raise ValueError("Missing address entity")
@@ -180,19 +228,35 @@ class Publisher:
         self.records = {}
         self.active = {}
         self.status = {}
+        self.txt = {}
+        self.rejected_keys = {}
         self.lock = asyncio.Lock()
         self.closed = False
 
     def info(self, record, addresses):
-        validate(record)
-        return AsyncServiceInfo(
+        properties, truncated = validate(record)
+        info = AsyncServiceInfo(
             record["type"],
             name=record["name"] + "." + record["type"],
             port=record["port"],
-            properties=record["properties"],
+            properties=properties,
             server=record["host"],
             parsed_addresses=addresses,
         )
+
+        return info, truncated
+
+    def report_txt(self, key, info, truncated):
+        # Warn once per excursion above the aggregate budget, independently
+        # of per-key opt-ins. Never log the rendered values or truncations.
+        size = len(info.text)
+        if size > 1200 and self.txt.get(key, {}).get("txt_bytes", 0) <= 1200:
+            _LOG.warning(
+                "Service %r publishes %d bytes of TXT data (warning threshold 1200 bytes). Large responses may impair discovery.",
+                key,
+                size,
+            )
+        self.txt[key] = {"txt_bytes": size, "truncated_keys": truncated}
 
     async def restore(self, records):
         for key, data in records.items():
@@ -226,13 +290,21 @@ class Publisher:
                     status = ("waiting", None)
                 else:
                     addresses, properties = resolved
-                    info = self.info({**record, "properties": properties}, addresses)
+                    info, truncated = self.info(
+                        {**record, "properties": properties}, addresses
+                    )
                     status = ("published", None)
             except (ValueError, TypeError) as err:
                 # Never leave stale endpoints advertised after a failed render.
                 status = ("error", str(err))
+                # A changing byte count is still the same failure for this key.
+                if isinstance(err, TxtTooLong):
+                    if self.rejected_keys.get(key) != err.key:
+                        _LOG.error("%s", err)
+                    self.rejected_keys[key] = err.key
         if info is None:
             await self.withdraw(key)
+            self.txt.pop(key, None)
             return status
 
         old = self.active.get(key)
@@ -243,6 +315,7 @@ class Publisher:
                 info.properties,
                 set(info.parsed_addresses()),
             ):
+                self.report_txt(key, info, truncated)
                 return status
             await self.zc.async_update_service(info)
         else:
@@ -254,6 +327,7 @@ class Publisher:
                 await self.zc.async_unregister_service(info)
                 raise
         self.active[key] = info
+        self.report_txt(key, info, truncated)
         return status
 
     async def change(self, action, data):
@@ -291,6 +365,8 @@ class Publisher:
                 await self.withdraw(key)
                 self.records.pop(key, None)
                 self.status.pop(key, None)
+                self.rejected_keys.pop(key, None)
+                self.txt.pop(key, None)
             else:
                 try:
                     status = await self.apply(record, action == "refresh")
@@ -301,7 +377,16 @@ class Publisher:
                     # An authoritative edit or event has invalidated the old
                     # endpoint. Do not keep advertising it after an update failure.
                     await self.withdraw(key)
+                    self.txt.pop(key, None)
                     status = ("error", type(err).__name__)
+                if (
+                    status[0] == "published"
+                    and self.rejected_keys.pop(key, None) is not None
+                ):
+                    if not self.txt[key]["truncated_keys"]:
+                        _LOG.info("Service %r is publishing valid TXT data again", key)
+                elif status[0] in ("disabled", "waiting"):
+                    self.rejected_keys.pop(key, None)
                 self.records[key] = record
                 self.status[key] = status
             if old != self.records.get(key) and (

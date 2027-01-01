@@ -12,6 +12,7 @@ class ServiceEntity(Entity):
         self.key = key
         self.record = runtime.publisher.records[key]
         self.status = runtime.publisher.status[key]
+        self.txt = runtime.publisher.txt.get(key, {})
         # Temporary services must not leave entity registry rows behind.
         if self.record["persistent"]:
             self._attr_unique_id = f"{runtime.entry.entry_id}_{key}"
@@ -23,6 +24,7 @@ class ServiceEntity(Entity):
             "service_id": self.key,
             "instance": self.record["name"],
             "error": self.status[1],
+            **self.txt,
         }
 
 
@@ -52,7 +54,9 @@ def setup_entities(entry, add, platform, cls):
             add([entity], config_subentry_id=item.subentry_id if item else None)
             return
         status = runtime.publisher.status[key]
-        if (entity.record, entity.status) != (record, status):
+        txt = runtime.publisher.txt.get(key, {})
+        if (entity.record, entity.status, entity.txt) != (record, status, txt):
+            entity.txt = txt
             entity.record, entity.status = record, status
             entity._attr_name = f"mDNS {record['name']}"
             if entity.hass:

@@ -6,10 +6,33 @@ from homeassistant.core import callback
 from homeassistant.exceptions import TemplateError
 from homeassistant.helpers import selector
 
-from . import DOMAIN, SCHEMAS
-from .publisher import check_unique, definition
+from . import DOMAIN, ID, SCHEMAS
+from .publisher import TxtTooLong, check_unique, definition, validate_identity
 from .resolver import DEFAULTS
 from .runtime import validate_templates
+
+# Suggestions only. Custom DNS-SD types use the same validation as presets.
+SERVICE_PORTS = {
+    "_http._tcp.local.": 80,
+    "_https._tcp.local.": 443,
+    "_smb._tcp.local.": 445,
+    "_mqtt._tcp.local.": 1883,
+    "_ssh._tcp.local.": 22,
+    "_sftp-ssh._tcp.local.": 22,
+    "_ipp._tcp.local.": 631,
+}
+
+
+def service_selector():
+    options = []
+    for service, port in SERVICE_PORTS.items():
+        name = service.split(".")[0][1:].upper().removesuffix("-SSH")
+        options.append({"value": service, "label": f"{name} · {service} · {port}"})
+    return selector.SelectSelector({"options": options, "custom_value": True})
+
+
+def choice(key, options):
+    return selector.SelectSelector({"options": options, "translation_key": key})
 
 
 class PublisherFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -76,13 +99,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
             if self.previous:
                 values["id"] = self.previous.unique_id
             try:
-                values = SCHEMAS["publish"](values)
+                vol.Schema(ID)({"id": values["id"]})
+                validate_identity(values)
                 records = self.records()
                 if not self.previous and values["id"] in records:
                     errors["id"] = "duplicate"
                 else:
                     check_unique(values, records)
-                    definition({**values, "condition": "always", "target": "local"})
                     self.basics = values
                     return await self.async_step_details()
             except (ValueError, vol.Invalid):
@@ -96,16 +119,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 vol.Required("name", default=values.get("name", vol.UNDEFINED)): str,
                 vol.Required(
                     "type", default=values.get("type", "_http._tcp.local.")
-                ): str,
-                vol.Required(
-                    "port", default=values.get("port", vol.UNDEFINED)
-                ): vol.Coerce(int),
-                vol.Required("target", default=values.get("target", "local")): vol.In(
-                    ["local", "ip", "entity", "dns"]
+                ): service_selector(),
+                vol.Required("target", default=values.get("target", "local")): choice(
+                    "target", ["local", "ip", "entity", "dns"]
                 ),
                 vol.Required(
                     "condition", default=values.get("condition", "always")
-                ): vol.In(["always", "state", "template"]),
+                ): choice("condition", ["always", "state", "template"]),
                 vol.Required("enabled", default=values.get("enabled", True)): bool,
             }
         )
@@ -113,14 +133,58 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
             step_id="basics", data_schema=vol.Schema(fields), errors=errors
         )
 
+    async def async_step_confirm_dns(self, user_input=None):
+        # Show the exact name again and let users add the root dot here.
+        if user_input is None:
+            return self.async_show_form(
+                step_id="confirm_dns",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(
+                            "hostname", default=self.pending_details["hostname"]
+                        ): str
+                    }
+                ),
+            )
+        return await self._details(
+            {**self.pending_details, **user_input}, confirmed=True
+        )
+
     async def async_step_details(self, user_input=None):
+        return await self._details(user_input)
+
+    async def _details(self, user_input, *, confirmed=False):
         old = self.previous.data if self.previous else {}
         errors = {}
         if user_input is not None:
             try:
-                data = SCHEMAS["publish"]({**self.basics, **user_input})
+                details = dict(user_input)
+                path = details.pop("web_path", "")
+                if path:
+                    props = details.get("properties", {})
+                    if not isinstance(props, dict):
+                        raise ValueError("Invalid TXT map")
+                    if any(str(key).lower() == "path" for key in props):
+                        return self._details_form(
+                            user_input, {"web_path": "duplicate_path"}
+                        )
+                    details["properties"] = {**props, "path": path}
+                data = SCHEMAS["publish"]({**self.basics, **details})
+                if any(k.lower() == "path" for k in data.get("properties", {})) and any(
+                    k.lower() == "path" for k in data.get("templates", {})
+                ):
+                    return self._details_form(
+                        user_input, {"templates": "duplicate_path"}
+                    )
                 record = definition(data, old, replace=True)
                 validate_templates(self.hass, record)
+                if (
+                    record["target"] == "dns"
+                    and not confirmed
+                    and not record["hostname"].endswith(".")
+                ):
+                    self.pending_details = dict(user_input)
+                    return await self.async_step_confirm_dns()
                 records = self.records()
                 check_unique(record, records)
                 if self.previous:
@@ -137,9 +201,20 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 return self.async_create_entry(
                     title=record["name"], unique_id=record["id"], data=record
                 )
+            except TxtTooLong:
+                errors["base"] = "too_long"
             except (ValueError, vol.Invalid, TemplateError):
                 errors["base"] = "invalid"
-        values = {**old, **(user_input or {})}
+        return self._details_form(user_input, errors)
+
+    def _details_form(self, user_input, errors):
+        old = self.previous.data if self.previous else {}
+        values = dict(old if user_input is None else user_input)
+        web = self.basics["type"] in ("_http._tcp.local.", "_https._tcp.local.")
+        # Only the form splits out path. Storage and action schemas stay generic.
+        if web and user_input is None and old.get("properties", {}).get("path"):
+            values["properties"] = dict(old["properties"])
+            values["web_path"] = values["properties"].pop("path")
         fields = {}
 
         def field(key, validator, default=vol.UNDEFINED, optional=False):
@@ -154,6 +229,13 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 marker = vol.Required(key, default=values.get(key, default))
             fields[marker] = validator
 
+        # The second form knows the selected type. A submitted or saved
+        # port always takes precedence, even after changing the service type.
+        field(
+            "port",
+            vol.Coerce(int),
+            SERVICE_PORTS.get(self.basics["type"], vol.UNDEFINED),
+        )
         match self.basics["target"]:
             case "dns":
                 field("hostname", str)
@@ -173,10 +255,12 @@ class ServiceFlow(config_entries.ConfigSubentryFlow):
                 field("condition_state", str)
             case "template":
                 field("condition_template", selector.TemplateSelector())
-        for key in ("properties", "templates"):
+        if web:
+            field("web_path", str, optional=True)
+        for key in ("properties", "templates", "truncation"):
             field(key, selector.ObjectSelector(), optional=True)
         field("duration", vol.Coerce(int), 0)
-        field("on_expiry", vol.In(["disable", "delete"]), "disable")
+        field("on_expiry", choice("on_expiry", ["disable", "delete"]), "disable")
         return self.async_show_form(
             step_id="details", data_schema=vol.Schema(fields), errors=errors
         )
